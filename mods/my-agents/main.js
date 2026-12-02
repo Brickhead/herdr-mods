@@ -223,7 +223,7 @@ export default class Agents extends View {
 
   // One project's header: color dot, name (or the rename field), count, rename button.
   projectHeader(t, g, open, top) {
-    const editing = this.editing === g.project;
+    const editing = this.editing === g.project && (!this.editingGroup || this.editingGroup === g.id);
     const hovered = this.hoverGroup === g.id;
     return h_flex()
       .id(g.id)
@@ -245,10 +245,10 @@ export default class Agents extends View {
         if (editing) return;
         // The first click of a double-click already folded it: the second undoes that, then renames.
         open ? this.folded.add(g.id) : this.folded.delete(g.id);
-        if (e.click_count >= 2) this.startRename(g.project, cx);
+        if (e.click_count >= 2) (this.editingGroup = g.id, this.startRename(g.project, cx));
         cx.notify();
       })
-      .on_mouse_down("right", (_e, cx) => { if (!editing) this.startRename(g.project, cx); })
+      .on_mouse_down("right", (_e, cx) => { if (!editing) (this.editingGroup = g.id, this.startRename(g.project, cx)); })
       .on_key_down((e, cx) => { if (editing && e.key === "escape") { this.finishRename(false, cx); cx.stop_propagation(); } })
       .child(div().id(`${g.id}-color`).size(14).flex_none().flex().items_center().justify_center().rounded(4)
         .hover((s) => s.bg(t.raised)).tooltip("Change color")
@@ -262,7 +262,7 @@ export default class Agents extends View {
         .child(div().flex_1())
         .when(hovered, (el) => el.child(div().id(`${g.id}-rename`).p(2).rounded(4).flex_none().text_color(t.dim)
           .hover((s) => s.bg(t.raised).text_color(t.foreground)).tooltip("Rename project")
-          .on_click((_e, cx) => { cx.stop_propagation(); this.startRename(g.project, cx); })
+          .on_click((_e, cx) => { cx.stop_propagation(); (this.editingGroup = g.id, this.startRename(g.project, cx)); })
           .child(svg("mods/workspace-chrome/square-pen.svg").size(12))))
         .when(!open && Boolean(top) && top !== "idle", (el) => el.child(this.status(t, { status: top }, true)))
         .when(!open, (el) => el.child(svg("mods/workspace-chrome/chevron-right.svg").size(11).flex_none().text_color(t.dim))));
@@ -412,6 +412,7 @@ export default class Agents extends View {
     for (const a of list) tabCounts.set(a.tab, (tabCounts.get(a.tab) ?? 0) + 1);
     const byPriority = sort.id === "priority";
     const byProject = sort.id === "project";
+    const bySpace = sort.id === "grouped";
     if (this.dead.length) for (const d of this.dead.splice(0)) { try { d.release(); } catch {} }
     // Each agent's project: its label, else its repo (else folder), through an alias.
     const conf = projectsConf();
@@ -507,10 +508,11 @@ export default class Agents extends View {
 
     const spaceColors = shared("space.colors") ?? {};
     const row = (a, i, subs = []) => {
-      // The space's avatar (as the Spaces sidebar draws it) instead of the program icon.
+      // The space's avatar (as the Spaces sidebar draws it) instead of the program icon; under a
+      // space header (grouped by space) the program icon, since the header shows the space.
       const sp = spaces().find((s) => s.id === a.space);
       const sc = spaceColors[a.space] ?? "ansi6";
-      const pic = h_flex().size(16).flex_none().rounded(4).bg(sc.startsWith("#") ? sc : (MARK[sc] ?? t[sc]))
+      const pic = bySpace ? icon(a.program, 16, t.foreground) : h_flex().size(16).flex_none().rounded(4).bg(sc.startsWith("#") ? sc : (MARK[sc] ?? t[sc]))
         .items_center().justify_center().text_size(9.5).font_bold().text_color("#ffffff")
         .child([...(sp?.name ?? a.space_name ?? "?")][0]?.toUpperCase() ?? "?");
       const more = detail.get(a.address);
@@ -577,7 +579,7 @@ export default class Agents extends View {
         .on_click(() => run("pane.focus", { pane: a.pane }))
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.pick(a); })
         .tooltip(`${sp?.name ?? a.space_name ?? ""} · ${a.program?.name ?? "agent"} · Project: ${projOf.get(a.address) ?? "none"} · right-click for options`)
-        .when(!byProject && projOf.has(a.address), el => el.child(div().size(6).flex_none().rounded(3)
+        .when(!byProject && !bySpace && projOf.has(a.address), el => el.child(div().size(6).flex_none().rounded(3)
           .bg(this.colorOf(projOf.get(a.address), t))))
         .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)
           .when(subs.length > 0, el => el.on_click((_e, cx) => {
@@ -613,12 +615,57 @@ export default class Agents extends View {
       if (groups.at(-1)?.id === id) groups.at(-1).members.push(a);
       else groups.push({ id, label: byPriority ? SECTION[r] : a.space_name || "", status: byPriority ? SECTION_STATUS[r] : null, members: [a] });
     }
+    // Grouped by space: each space's agents again by project (alphabetical), as in project mode.
+    if (bySpace) {
+      for (const g of groups) {
+        if (g.id === "pinned") continue;
+        const by = new Map();
+        for (const a of g.members) {
+          const p = projOf.get(a.address) ?? "No folder";
+          if (!by.has(p)) by.set(p, []);
+          by.get(p).push(a);
+        }
+        g.subs = [...by].sort((x, y) => x[0].localeCompare(y[0]))
+          .map(([p, members]) => ({ id: `${g.id}-pj-${p}`, label: p, project: p, status: null, members }));
+      }
+      setAgentOrder(groups.flatMap((g) => g.subs ? g.subs.flatMap((s) => s.members) : g.members).map((a) => a.address));
+    }
 
     // A group's header; it folds the group. Folded, it says how many and the most urgent state.
     const header = (g) => {
       const open = !this.folded.has(g.id);
       const top = g.members.reduce((m, a) => ((RANK[a.status] ?? 0) > (RANK[m] ?? 0) ? a.status : m), null);
       if (g.project !== undefined) return this.projectHeader(t, g, open, top);
+      // A space header looks like its row in the Spaces sidebar: avatar tile and name.
+      const space = g.id.startsWith("sp-") ? spaces().find((s) => `sp-${s.id}` === g.id) : null;
+      if (space) {
+        const sc = spaceColors[space.id] ?? "ansi6";
+        return h_flex()
+          .id(g.id)
+          .px(8)
+          .mt(8)
+          .h(30)
+          .flex_none()
+          .gap(9)
+          .items_center()
+          .rounded(8)
+          .text_size(13)
+          .cursor_pointer()
+          .hover((s) => s.bg(t.hover))
+          .on_click((_e, cx) => {
+            open ? this.folded.add(g.id) : this.folded.delete(g.id);
+            cx.notify();
+          })
+          .child(h_flex().size(18).flex_none().rounded(5).bg(sc.startsWith("#") ? sc : (MARK[sc] ?? t[sc]))
+            .items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff")
+            .child([...(space.name ?? "?")][0]?.toUpperCase() ?? "?"))
+          .child(div().min_w(0).truncate().font_medium().text_color(t.foreground).child(space.name || g.label))
+          .when(!open, (el) => el.child(div().text_size(11).text_color(t.dim).child(String(g.members.length))))
+          .child(div().flex_1())
+          .when(!open, (el) => el
+            .when(top && top !== "idle", (el) => el.child(this.status(t, { status: top }, true)))
+            .child(svg("mods/workspace-chrome/chevron-right.svg").size(11).flex_none().text_color(t.dim)));
+      }
       return h_flex()
         .id(g.id)
         .px(8)
@@ -642,9 +689,15 @@ export default class Agents extends View {
           .when(!byPriority && top && top !== "idle", (el) => el.child(this.status(t, { status: top }, true)))
           .child(svg("mods/workspace-chrome/chevron-right.svg").size(11).flex_none().text_color(t.dim)));
     };
+    const sub = (s) => {
+      const open = !this.folded.has(s.id);
+      const top = s.members.reduce((m, a) => ((RANK[a.status] ?? 0) > (RANK[m] ?? 0) ? a.status : m), null);
+      return [div().pl(10).flex_none().child(this.projectHeader(t, s, open, top)),
+        ...(open ? s.members.flatMap(withKids).map((r) => div().pl(10).flex_none().child(r)) : [])];
+    };
     const rows = collapsed
       ? list.flatMap(withKids)
-      : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
+      : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.subs ? g.subs.flatMap(sub) : g.members.flatMap(withKids))]);
 
     return v_flex()
       .size_full()
