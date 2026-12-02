@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Editor",
+  "focusable": true,
+  "link_handlers": [
+    { "kind": "file", "pattern": "(?i)\\.(sql|json|jsonc|md|markdown|txt|log|csv|tsv|ya?ml|toml|ini|cfg|conf|env|xml|html?|css|scss|js|mjs|cjs|jsx|ts|tsx|py|ps1|psm1|sh|bash|cs|csproj|sln|props|targets|java|kt|go|rs|rb|php|c|h|cpp|hpp|lua|bat|cmd)$" }
+  ]
+}
