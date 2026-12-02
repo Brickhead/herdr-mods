@@ -18,6 +18,7 @@ mods/*
 !mods/my-agents/
 !mods/my-menu/
 !mods/my-pane/
+!mods/my-spaces/
 !mods/my-tabs/
 !mods/project-pick/
 mods/**/jsconfig.json

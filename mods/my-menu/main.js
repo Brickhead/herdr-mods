@@ -79,6 +79,7 @@ function items(p, git) {
       ];
     case "space":
       return [
+        ["New tab", "tab.new", { space: tg.id }],
         ["Rename", "space.rename", { id: tg.id }],
         ...(git ? [["New worktree", "worktree", { space: tg.id, action: "new" }], ["Open worktree", "worktree", { space: tg.id, action: "open" }]] : []),
         ...(git === "linked" ? [["Remove worktree", "worktree", { space: tg.id, action: "remove" }]] : []),

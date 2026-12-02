@@ -505,8 +505,14 @@ export default class Agents extends View {
       if (detail.get(a.address) == null && seen[`${a.space_name}\u0000`] > 1) detail.set(a.address, label(a));
     }
 
+    const spaceColors = shared("space.colors") ?? {};
     const row = (a, i, subs = []) => {
-      const pic = icon(a.program, 16, t.foreground);
+      // The space's avatar (as the Spaces sidebar draws it) instead of the program icon.
+      const sp = spaces().find((s) => s.id === a.space);
+      const sc = spaceColors[a.space] ?? "ansi6";
+      const pic = h_flex().size(16).flex_none().rounded(4).bg(sc.startsWith("#") ? sc : (MARK[sc] ?? t[sc]))
+        .items_center().justify_center().text_size(9.5).font_bold().text_color("#ffffff")
+        .child([...(sp?.name ?? a.space_name ?? "?")][0]?.toUpperCase() ?? "?");
       const more = detail.get(a.address);
       // An agent on another machine (`vps/t7`) says which.
       const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
@@ -549,7 +555,9 @@ export default class Agents extends View {
       // Under a space header the space goes without saying; an automatic tab number says nothing.
       // Without a space header above (priority, pinned) the row names its space.
       const full = byPriority || byProject || isPinned;
-      const name = full ? a.space_name || label(a) : more ?? (/^\d+$/.test(label(a)) ? a.program?.name || label(a) : label(a));
+      // The agent's description (its title) is the name; the avatar says the space.
+      const desc = more ?? label(a);
+      const name = desc && !/^\d+$/.test(desc) ? desc : a.program?.name || a.space_name || desc;
       return h_flex()
         .id(`ag-${a.address}`)
         .px(8)
@@ -568,7 +576,7 @@ export default class Agents extends View {
         })
         .on_click(() => run("pane.focus", { pane: a.pane }))
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.pick(a); })
-        .tooltip(`Project: ${projOf.get(a.address) ?? "none"} · right-click for options`)
+        .tooltip(`${sp?.name ?? a.space_name ?? ""} · ${a.program?.name ?? "agent"} · Project: ${projOf.get(a.address) ?? "none"} · right-click for options`)
         .when(!byProject && projOf.has(a.address), el => el.child(div().size(6).flex_none().rounded(3)
           .bg(this.colorOf(projOf.get(a.address), t))))
         .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)
@@ -578,8 +586,7 @@ export default class Agents extends View {
             cx.notify();
           })).child(pic)))
         .child(h_flex().flex_1().min_w(0).gap(5).items_center()
-          .child(div().min_w(0).max_w(full && more ? 120 : 200).truncate().text_color(idle ? t.muted : t.foreground).child(name))
-          .when(full && Boolean(more), el => el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`\u00b7 ${more}`))))
+          .child(div().flex_1().min_w(0).truncate().text_color(idle ? t.muted : t.foreground).child(name)))
         .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
         .when(subs.length > 0, el => el.child(fold(a, subs)))
         .when(this.hovered === a.address, el => el.child(pin))
