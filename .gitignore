@@ -20,8 +20,7 @@ mods/*
 !mods/my-menu/
 !mods/my-pane/
 !mods/my-spaces/
-!mods/my-files/
-!mods/files-menu/
+!mods/files-searchable/
 !mods/my-tabs/
 !mods/project-pick/
 mods/**/jsconfig.json

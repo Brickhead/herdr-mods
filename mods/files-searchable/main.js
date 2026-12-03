@@ -5,7 +5,7 @@
 // The search box filters every file under the folder (git ls-files, else a recursive listing).
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, shared, setShared, run, openOverlay } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, shared, setShared, run, openOverlay, closeOverlay, props, appHome } from "herdr";
 
 // Git, locally: "git" when it starts, else Git for Windows' own git.exe. Here a stale Scoop shim
 // (shims\git.exe -> an uninstalled scoop\apps\git) comes first on Herdr's PATH and exits 2 with no output.
@@ -121,6 +121,13 @@ async function directory(path, on) {
 
 export default class Files extends View {
   init(_props, cx) {
+    // The same mod draws its right-click menu, opened as a popup with props { menu: absolute path }.
+    if (props()?.menu) return;
+    // Files open in editor-panel when that mod is installed, else in the read-only preview here.
+    this.editor = false;
+    cx.spawn(async cx => {
+      this.editor = await readTextFile(`${appHome()}/mods/editor-panel/mod.json`).then(t => t !== null, () => false);
+    });
     this.saved = new Map();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
     this.query = ""; this.lists = new Map(); // cwd -> { all, raw, at }: every file, kept per folder
@@ -331,11 +338,11 @@ export default class Files extends View {
   // Right-click on a row: a small menu for that file or folder (local folders only).
   menu(path) {
     if (this.on || !this.root) return;
-    openOverlay({ mod: "files-menu", kind: "popup", width: 200, height: 52, at: "pointer", props: { path: this.abs(path) } });
+    openOverlay({ mod: "files-searchable", kind: "popup", width: 200, height: 52, at: "pointer", props: { menu: this.abs(path) } });
   }
 
   open(path, cx) {
-    if (this.on) return this.show(path, cx);
+    if (this.on || !this.editor) return this.show(path, cx);
     const file = this.abs(path);
     this.picked = path;
     const tab = focused()?.tab, st = shared("editor.state") ?? {};
@@ -377,8 +384,8 @@ export default class Files extends View {
         .when(!entry.dir && path === this.picked, el => el.bg(t.selected))
         .on_click((_e, cx) => entry.dir ? this.toggle(path, cx) : this.open(path, cx))
         .on_mouse_down("right", () => this.menu(path))
-        .child(entry.dir ? svg(`mods/my-files/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
-        .child(svg(`mods/my-files/${entry.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(t.muted))
+        .child(entry.dir ? svg(`mods/files-searchable/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
+        .child(svg(`mods/files-searchable/${entry.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(t.muted))
         .child(div().flex_1().min_w(0).truncate().child(entry.name))
         .when(Boolean(mark), el => el.child(div().text_size(11).text_color(mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : t.blocked).child(mark))));
       if (entry.dir && open) this.rows(path, depth + 1, out, t);
@@ -393,14 +400,35 @@ export default class Files extends View {
       const mark = this.marks[`${this.root}/${f}`];
       return h_flex().h(28).flex_none().px(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
         .when(f === this.picked, el => el.bg(t.selected))
-        .child(svg("mods/my-files/file.svg").size(14).flex_none().text_color(t.muted))
+        .child(svg("mods/files-searchable/file.svg").size(14).flex_none().text_color(t.muted))
         .child(div().flex_none().max_w(220).truncate().child(name))
         .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(dir))
         .when(Boolean(mark), el => el.child(div().text_size(11).text_color(mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : t.blocked).child(mark)));
     }
   }
 
+  // The right-click menu: Show in Explorer / Finder / file manager.
+  reveal() {
+    const { menu: path, overlay } = props();
+    closeOverlay(overlay);
+    const os = window()?.platform;
+    // Explorer always exits 1, so there is nothing to check.
+    if (os === "windows") exec("explorer.exe", ["/select,", path]).catch(() => {});
+    else if (os === "macos") exec("open", ["-R", path]).catch(() => {});
+    else exec("xdg-open", [path.replace(/\/[^/]*$/, "") || "/"]).catch(() => {});
+  }
+
+  renderMenu() {
+    const t = theme(), os = window()?.platform;
+    const label = os === "windows" ? "Show in Explorer" : os === "macos" ? "Show in Finder" : "Show in file manager";
+    return v_flex().w_full().p(5).bg(t.popover).text_size(12.8).text_color(t.foreground)
+      .child(h_flex().id("reveal").h(31).px(8).rounded(7).items_center().cursor_pointer().hover(s => s.bg(t.hover))
+        .on_click(() => this.reveal())
+        .child(div().child(label)));
+  }
+
   render(cx) {
+    if (props()?.menu) return this.renderMenu();
     if (key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
     if (!this.on && !this.file) this.loadAll(cx); // prefetch; cheap when loaded and fresh
