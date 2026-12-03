@@ -51,3 +51,9 @@
   title is empty or just a tab number.
 - my-agents "Grouped by space": space header (avatar tile + name, like my-spaces rows) > project subheaders (same projectHeader: fold, color, rename; indented
   10px) > agents. A project can head several spaces, so rename edits only the header it started from (`editingGroup`).
+- `my-files` (clone of `files`, used in my-layout's panel): a file picker only, list and scroll kept. Clicking a local
+  file opens it in an editor pane in the shown tab (the tab's clean editor switches via shared `"editor.open" {pane}`,
+  else `pane.split` right of its terminal), beside the list. A focused mod pane doesn't change the listed folder
+  (uses its tab's terminal folder). Search box: whitespace words matched in paths over `git ls-files --cached --others
+  --exclude-standard` (else a recursive listing skipping .git/node_modules/bin/obj), max 300 hits, Esc/x clears.
+  Remote spaces keep the shipped read-only preview (the editor reads local files only).
