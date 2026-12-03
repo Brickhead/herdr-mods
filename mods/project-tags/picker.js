@@ -6,11 +6,11 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { props, closeOverlay, theme, shared, terminals, hc, notify } from "herdr";
+import { MARK } from "./core.js";
 
 // Same colors as my-agents / my-pane / my-tabs.
-export const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
 
-export default class ProjectPick extends View {
+export default class ProjectPick {
   init(_props, cx) {
     this.text = "";
     this.input = InputState.new({ value: "", placeholder: "New project, or filter…" });

@@ -40,7 +40,7 @@
               "id": "agents",
               "type": "block",
               "content": {
-                "mod": "my-agents"
+                "mod": "project-tags"
               },
               "size": {
                 "weight": 1
@@ -79,7 +79,10 @@
           "id": "tabs",
           "type": "block",
           "content": {
-            "mod": "my-tabs"
+            "mod": "project-tags",
+            "props": {
+              "part": "tabs"
+            }
           },
           "size": {
             "px": 42
@@ -98,7 +101,10 @@
                 "pane": {
                   "header": {
                     "content": {
-                      "mod": "my-pane"
+                      "mod": "project-tags",
+                      "props": {
+                        "part": "pane"
+                      }
                     },
                     "reveal": "always",
                     "height": 30,

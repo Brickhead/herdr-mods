@@ -53,7 +53,7 @@
     "ctrl-,": "app.settings",
     "ctrl-shift-o": "pane.split:right",
     "ctrl-shift-e": "pane.split:down",
-    "ctrl-shift-w": "my-tabs.close-tab",
+    "ctrl-shift-w": "project-tags.close-tab",
     "ctrl-shift-x": "pane.close",
     "ctrl-shift-z": "pane.zoom",
     "ctrl-shift-l": "layout.switch",

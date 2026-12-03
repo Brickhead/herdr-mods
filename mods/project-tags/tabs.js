@@ -1,8 +1,9 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand } from "herdr";
+import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand, checking, readTextFile, appHome } from "herdr";
+import { MARK, projectColor } from "./core.js";
 
-// Ask before closing a tab (my-tabs' ×, its "my-tabs.close-tab" key, my-menu's Close).
+// Ask before closing a tab (my-tabs' ×, its "project-tags.close-tab" key, my-menu's Close).
 function confirmCloseTab(id, label) {
   const space = spaces().find((s) => (s.tabs ?? []).some((t) => t.id === id));
   const tab = space?.tabs.find((t) => t.id === id);
@@ -20,11 +21,6 @@ function confirmCloseTab(id, label) {
 
 // Project colors (same table in my-agents, my-tabs, project-pick). my-agents publishes
 // every agent's project in shared "projects.of" { address: name }; colors in shared "projects".
-const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
-function projectColor(name, t) {
-  const c = shared("projects")?.colors?.[name];
-  return MARK[c] ?? (typeof c === "string" && c.startsWith("#") ? c : t.dim);
-}
 
 
 function find(node, id) {
@@ -52,9 +48,9 @@ function label(tab, lead) {
   return (tab.name === prog || !tab.named) && telling ? live : base;
 }
 
-export default class Tabs extends View {
+export default class Tabs {
   init(_props, cx) {
-    // keys.json: "ctrl-shift-w": "my-tabs.close-tab" (asks first, unlike tab.close)
+    // keys.json: "ctrl-shift-w": "project-tags.close-tab" (asks first, unlike tab.close)
     cx.spawn(async () => {
       for (;;) {
         const c = await nextCommand();
@@ -66,6 +62,13 @@ export default class Tabs extends View {
     this.pressed = null;
     this.scroll = ScrollHandle.new();
     try { this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}"); } catch { this.panels = {}; }
+    // Once: take the open panels per space from the old my-tabs mod's store.
+    if (localStorage.getItem("panels") === null && !checking()) cx.spawn(async cx => {
+      try {
+        const old = JSON.parse(await readTextFile(`${appHome()}/data/my-tabs/store.json`) ?? "{}").panels;
+        if (old && localStorage.getItem("panels") === null) { this.panels = JSON.parse(old); localStorage.setItem("panels", old); cx.notify(); }
+      } catch {}
+    });
     if (!this.panels || typeof this.panels !== "object" || Array.isArray(this.panels)) this.panels = {};
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
   }
@@ -162,7 +165,7 @@ export default class Tabs extends View {
           .bg(projectColor(projects[0], t) + "26").text_size(10.5).font_medium().text_color(projectColor(projects[0], t))
           .tooltip(`Project: ${projects.join(", ")} · click to change`)
           .on_mouse_down("left", stop)
-          .on_click((_e, cx) => { cx.stop_propagation(); if (pickFor) openOverlay({ mod: "project-pick", kind: "popup", width: 260, height: 340, props: { terminal: pickFor.terminal } }); })
+          .on_click((_e, cx) => { cx.stop_propagation(); if (pickFor) openOverlay({ mod: "project-tags", kind: "popup", width: 260, height: 340, props: { part: "picker", terminal: pickFor.terminal } }); })
           .child(div().size(5).rounded(3).bg(projectColor(projects[0], t)))
           .child(div().max_w(90).truncate().child(projects[0]))
           .when(projects.length > 1, el => el.child(div().text_color(t.dim).child(`+${projects.length - 1}`)))))
@@ -198,8 +201,8 @@ export default class Tabs extends View {
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
       .child(panelButton("editor", "Editor", "mods/workspace-chrome/file-text.svg"))
-      .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/my-tabs/win-min.svg").size(16) : "−", () => run("window.minimize")))
-        .child(button("maximize", w.platform === "windows" ? svg(`mods/my-tabs/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
-        .child(button("close-window", w.platform === "windows" ? svg("mods/my-tabs/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
+      .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/project-tags/win-min.svg").size(16) : "−", () => run("window.minimize")))
+        .child(button("maximize", w.platform === "windows" ? svg(`mods/project-tags/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
+        .child(button("close-window", w.platform === "windows" ? svg("mods/project-tags/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));
   }
 }

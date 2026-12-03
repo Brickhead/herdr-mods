@@ -10,10 +10,9 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, exec, hc } from "herdr";
+import { MARK, PALETTE } from "./core.js";
 
 // Project colors (same table in my-pane, my-tabs, project-pick).
-const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
-const PALETTE = Object.keys(MARK);
 const base = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
 // A repo's name from its git folder: the folder holding .git, a bare repo's own
 // name, or the folder holding a hidden bare repo (<project>/.bare).
@@ -88,7 +87,7 @@ const SORTS = [
   { id: "priority", label: "Priority", icon: "clock" },
   { id: "grouped", label: "Grouped by space", icon: "layers" },
 ];
-const sortOf = () => SORTS.find((s) => s.id === shared("my-agents.sort")) ?? SORTS[0];
+const sortOf = () => SORTS.find((s) => s.id === (shared("project-tags.sort") ?? shared("my-agents.sort"))) ?? SORTS[0];
 const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
 const SECTION_STATUS = { 4: "blocked", 3: "done", 2: "working" };
 
@@ -106,7 +105,7 @@ function icon(p, size, color) {
   return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
 }
 
-export default class Agents extends View {
+export default class Agents {
   init(_props, cx) {
     if (props()?.sortMenu) return;
     this.folded = new Set();
@@ -147,7 +146,7 @@ export default class Agents extends View {
   }
 
   pick(a) {
-    openOverlay({ mod: "agent-menu", kind: "popup", width: 260, height: 290, props: { terminal: a.address } });
+    openOverlay({ mod: "project-tags", kind: "popup", width: 260, height: 290, props: { part: "menu", terminal: a.address } });
   }
 
   // agent-menu's "Start new session with same tag" leaves shared "projects.launch":
@@ -331,7 +330,7 @@ export default class Agents extends View {
         .text_color(t.foreground)
         .hover((el) => el.bg(t.hover))
         .on_click(() => {
-          setShared("my-agents.sort", s.id);
+          setShared("project-tags.sort", s.id);
           closeOverlay(props().overlay);
         })
         .child(svg(`mods/workspace-chrome/${s.icon}.svg`).size(14).flex_none().text_color(t.muted))
@@ -723,7 +722,7 @@ export default class Agents extends View {
                 .text_size(11)
                 .text_color(t.dim)
                 .hover((s) => s.text_color(t.foreground))
-                .on_click(() => openOverlay({ mod: "my-agents", kind: "popup", width: 210, height: 175, props: { sortMenu: true } }))
+                .on_click(() => openOverlay({ mod: "project-tags", kind: "popup", width: 210, height: 175, props: { sortMenu: true } }))
                 .tooltip(`Sort agents: ${sort.label}`)
                 .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)),
             ),

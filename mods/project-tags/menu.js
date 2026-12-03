@@ -95,7 +95,7 @@ async function screenFiles(terminal) {
   return recent(paths((await exec("hc", ["read", terminal, "--lines", "400"])).stdout));
 }
 
-export default class AgentMenu extends View {
+export default class AgentMenu {
   init(_props, cx) {
     this.at = 0;
     this.handle = cx.focus_handle();
@@ -173,7 +173,7 @@ export default class AgentMenu extends View {
   changeProject() {
     const terminal = props()?.terminal;
     closeOverlay(props()?.overlay);
-    openOverlay({ mod: "project-pick", kind: "popup", width: 260, height: 340, props: { terminal } });
+    openOverlay({ mod: "project-tags", kind: "popup", width: 260, height: 340, props: { part: "picker", terminal } });
   }
 
   // Ends the agent's terminal by closing its pane, after asking.

@@ -14,14 +14,10 @@ layouts/*
 
 !mods/
 mods/*
-!mods/agent-menu/
 !mods/editor-panel/
-!mods/my-agents/
-!mods/my-pane/
+!mods/project-tags/
 !mods/spaces-rightclick-menu/
 !mods/files-searchable/
-!mods/my-tabs/
-!mods/project-pick/
 mods/**/jsconfig.json
 mods/**/*.d.ts
 mods/**/node_modules/

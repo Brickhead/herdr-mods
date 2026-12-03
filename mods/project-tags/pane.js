@@ -7,14 +7,10 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, props, run, theme, home, layout, shared, openOverlay } from "herdr";
+import { MARK, projectColor } from "./core.js";
 
 // Project colors (same table in my-agents, my-tabs, project-pick). my-agents publishes
 // every agent's project in shared "projects.of" { address: name }; colors in shared "projects".
-const MARK = { ansi6: "#22a99a", ansi3: "#e3814f", ansi4: "#5b8def", ansi5: "#8b7cf6", ansi2: "#3fae6a", ansi1: "#d9649a" };
-function projectColor(name, t) {
-  const c = shared("projects")?.colors?.[name];
-  return MARK[c] ?? (typeof c === "string" && c.startsWith("#") ? c : t.dim);
-}
 
 
 // Match the first visible tab frame, including the active child of a stack.
@@ -44,7 +40,7 @@ function folder(cwd) {
   return cwd === h ? "~" : cwd.startsWith(h + "/") ? "~" + cwd.slice(h.length) : cwd;
 }
 
-export default class Pane extends View {
+export default class Pane {
   init() { this.hovered = false; }
 
   me() {
@@ -62,7 +58,7 @@ export default class Pane extends View {
         cx.stop_propagation();
         run(command, args);
       })
-      .child(svg(`mods/my-pane/${icon}.svg`).size(14));
+      .child(svg(`mods/project-tags/${icon}.svg`).size(14));
   }
 
   render(cx) {
@@ -93,7 +89,7 @@ export default class Pane extends View {
       .when(Boolean(project), el => el.child(h_flex().id(`ph-proj-${pane}`).flex_none().h(18).px(6).gap(5).items_center().rounded(5)
         .bg(projectColor(project, t) + "26").text_size(11).font_medium().text_color(projectColor(project, t))
         .cursor_pointer().hover(s => s.opacity(0.8)).tooltip("Project · click to change")
-        .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "project-pick", kind: "popup", width: 260, height: 340, props: { terminal: p.terminal } }); })
+        .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "project-tags", kind: "popup", width: 260, height: 340, props: { part: "picker", terminal: p.terminal } }); })
         .child(div().size(6).rounded(3).bg(projectColor(project, t)))
         .child(div().max_w(160).truncate().child(project))))
       .child(div().flex_1().truncate().text_color(t.dim).child(folder(p.cwd)))
