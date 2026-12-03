@@ -14,7 +14,7 @@ One mod, several parts. Each block or popup picks its part with `props.part`:
 | `"tabs"` | tab bar block | Tab pills with a project chip, the **Files / Changes / Editor** panel buttons, window buttons. |
 | `"pane"` | tab block's `pane.header` | Pane header: program icon, name, project chip, folder, status, split / zoom / close. |
 | `"picker"` | popup `{terminal}` | Pick or type a project for a terminal; "From folder" removes the tag. |
-| `"menu"` | popup `{terminal}` | Agent right-click menu: start new session with same tag, fork session (Claude), change project, open recent files, copy Claude session ID, close session. |
+| `"menu"` | popup `{terminal}` | Agent right-click menu: start new session with same tag, fork session (Claude), change project, open recent files, its Claude subagents, copy Claude session ID, close session. |
 
 Layout example:
 
@@ -35,6 +35,10 @@ need the agents list in the layout, because it works out each agent's project.
 - **Fork session** (Claude): right-click an agent → a new tab with a copy of its conversation
   (`claude --resume <id> --fork-session -n "<title> (fork)"`), in the session's folder, same project.
   The original keeps running. Needs the statusline script below to know the session ID.
+- **Claude subagents:** a branch icon and count on the agent's row while it has subagents running
+  (names in the tooltip). Its right-click menu lists them (running, then up to 3 finished); click one
+  to open it in [claude-subagents](../claude-subagents/README.md)' viewer. Needs that mod for the
+  menu items.
 - **Closing a tab** with the ×, `ctrl-shift-w` or the tab menu asks first.
 - The Editor panel button shows only when the layout has an `editor` block.
 
@@ -59,12 +63,13 @@ need the agents list in the layout, because it works out each agent's project.
 
 - `main.js` picks the part.
 - `agents.js`, `tabs.js`, `pane.js`, `picker.js`, `menu.js` are the parts (plain classes, not `View`s).
+- `scan.js` reads Claude's subagent files (identical copy of claude-subagents' `scan.js`).
 - `core.js` holds the shared colors. Keep it free of mutable state: module scope is shared by every copy.
 - `*.svg` icons.
 
 ## Needs
 
-- **Fork session, Copy session ID:** a Claude Code `statusLine` script that writes
+- **Fork session, Copy session ID, subagents:** a Claude Code `statusLine` script that writes
   `~/.config/herdr-app/claude-status/<session_id>.json` with `{updated, terminal, session_id, cwd}`.
   Without it these items are hidden.
 - **Open recent files:** reads the Claude Code transcript (`~/.claude/projects/…`), so Claude only.

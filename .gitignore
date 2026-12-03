@@ -18,6 +18,7 @@ mods/*
 !mods/project-tags/
 !mods/spaces-rightclick-menu/
 !mods/files-searchable/
+!mods/claude-subagents/
 mods/**/jsconfig.json
 mods/**/*.d.ts
 mods/**/node_modules/

@@ -1,6 +1,6 @@
 # Local setup notes
 
-## My mods (4, each usable on its own in a layout)
+## My mods (5, each usable on its own in a layout)
 
 - `project-tags`: agents grouped by project, everywhere. Parts by `props.part`: none = agents list (null props, so
   its localStorage is `data/project-tags/store.json`; `{sortMenu}` = its sort popup), `"tabs"` = tab bar,
@@ -12,6 +12,9 @@
   Explorer). Opens files in `editor-panel` when that mod exists, else its own read-only preview.
 - `editor-panel`: the editor (pane mod, side panel `{panel:true}`, Ctrl+click link handler).
 - `spaces-rightclick-menu`: spaces sidebar (null props) + context menu (`{tab, target}`) used by spaces and tab pills.
+- `claude-subagents`: read-only viewer `{file}` / list (none) of Claude Code subagents from
+  `~/.claude/projects/<proj>/<session>/subagents/agent-<id>.{meta.json,jsonl}` (`finished` missing while running).
+  `scan.js` is duplicated in project-tags (badge on agent rows, menu items): keep both identical.
 - Restructured 2026-12-03 from 10 `my-*`-style mods; rollback point: git tag `pre-restructure`.
 
 - Layout `my-layout` (clone of `main`) uses `project-tags` for the agents list, tab bar and pane headers.

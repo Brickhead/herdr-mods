@@ -79,6 +79,8 @@ Left to right:
   - **Open <file>** (up to 3): the files the agent most recently wrote or named, read from
     the Claude transcript tail. Bare file names resolve to a path the session used or to a
     file in its folder.
+  - **Subagents** (Claude only, with `claude-subagents`): running ones, then up to 3 finished; click
+    opens the viewer beside the agent. The row shows a branch icon and count while any run.
   - **Copy session ID** (Claude only) copies the ID to the clipboard.
   - **Close session** asks first, then closes the pane.
 - **Files panel:**
@@ -110,7 +112,7 @@ Left to right:
     row [main tab block with `pane.header: project-tags {part: pane}`, panel column [stack `panel-body`
     [files, changes, editor]]], status]].
   - `link_handlers: ["editor-panel"]`.
-- **Mods** (4; each works on its own in a layout. Several are clones of shipped mods; one mod can
+- **Mods** (5; each works on its own in a layout. Several are clones of shipped mods; one mod can
   fill several blocks: `main.js` picks a part from `props`, like the shipped `win98`):
   - `project-tags`, parts by `props.part`:
     - none: the agents list (null props, so it keeps one localStorage). It computes each agent's
@@ -133,6 +135,9 @@ Left to right:
     - Results render in a `v_virtual_list` with `on_item_click` / `on_item_secondary_click`.
     - `{menu: path}`: its right-click popup, Show in Explorer / Finder.
     - Opens files in `editor-panel` when that mod exists, else in its own read-only preview.
+  - `claude-subagents`: `{file}` = viewer of one subagent's `agent-<id>.jsonl` (live, polls 2 s
+    until its `.meta.json` says `finished`); no props = list of every Claude agent's subagents.
+    Reads `~/.claude/projects/<project>/<session>/subagents/`.
   - `editor-panel`:
     - A pane mod `{file, line?}`, or the panel `{panel: true}`, built on
       `EditorState` / `Editor`. Ctrl+S: keys `"mod:editor-panel": {"ctrl-s": "editor-panel.save"}`.

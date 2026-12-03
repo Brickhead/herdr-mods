@@ -9,8 +9,9 @@
 
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, exec, hc } from "herdr";
+import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, exec, hc, checking } from "herdr";
 import { MARK, PALETTE } from "./core.js";
+import { claudeSessions, subagents } from "./scan.js";
 
 // Project colors (same table in the pane part, the tab bar, the picker).
 const base = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
@@ -127,6 +128,27 @@ export default class Agents {
     cx.timer.every(400, (cx) => this.checkLaunch(cx));
     // Look at folders again now and then (a repo made or moved).
     cx.timer.every(120000, (cx) => { this.repo = {}; cx.notify(); });
+    // Claude Code subagents per agent (badge, tooltip), from the files Claude writes (scan.js).
+    this.claudeSubs = {}; // address -> running subagents [{ description, ... }]
+    if (!checking()) { this.scanSubs(cx); cx.timer.every(4000, (cx) => this.scanSubs(cx)); }
+  }
+
+  scanSubs(cx) {
+    if (this.scanningSubs || window()?.visible === false) return;
+    this.scanningSubs = true;
+    cx.spawn(async (cx) => {
+      try {
+        const sessions = await claudeSessions(), next = {};
+        for (const a of agents()) {
+          if (a.address.includes("/") || !sessions[a.address]) continue;
+          const running = (await subagents(sessions[a.address])).filter((s) => !s.finished);
+          if (running.length) next[a.address] = running;
+        }
+        const key = JSON.stringify(Object.entries(next).map(([k, v]) => [k, v.map((s) => s.id)]));
+        if (key !== this.subsKey) { this.subsKey = key; this.claudeSubs = next; cx.notify(); }
+      } catch {}
+      finally { this.scanningSubs = false; }
+    });
   }
 
   // ---- projects ----
@@ -146,7 +168,9 @@ export default class Agents {
   }
 
   pick(a) {
-    openOverlay({ mod: "project-tags", kind: "popup", width: 260, height: 320, props: { part: "menu", terminal: a.address } });
+    // Room for the subagent items too (running ones plus up to 3 finished; see menu.js).
+    const extra = Math.min(6, (this.claudeSubs[a.address]?.length ?? 0) + 3);
+    openOverlay({ mod: "project-tags", kind: "popup", width: 260, height: 320 + extra * 31, props: { part: "menu", terminal: a.address } });
   }
 
   // the agent menu's "Start new session with same tag" leaves shared "projects.launch":
@@ -577,7 +601,9 @@ export default class Agents {
         })
         .on_click(() => run("pane.focus", { pane: a.pane }))
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.pick(a); })
-        .tooltip(`${sp?.name ?? a.space_name ?? ""} · ${a.program?.name ?? "agent"} · Project: ${projOf.get(a.address) ?? "none"} · right-click for options`)
+        .tooltip(`${sp?.name ?? a.space_name ?? ""} · ${a.program?.name ?? "agent"} · Project: ${projOf.get(a.address) ?? "none"}`
+          + (this.claudeSubs[a.address] ? ` · Subagents running: ${this.claudeSubs[a.address].map((s) => s.description).join(", ")}` : "")
+          + " · right-click for options")
         .when(!byProject && !bySpace && projOf.has(a.address), el => el.child(div().size(6).flex_none().rounded(3)
           .bg(this.colorOf(projOf.get(a.address), t))))
         .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)
@@ -589,6 +615,9 @@ export default class Agents {
         .child(h_flex().flex_1().min_w(0).gap(5).items_center()
           .child(div().flex_1().min_w(0).truncate().text_color(idle ? t.muted : t.foreground).child(name)))
         .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
+        .when(Boolean(this.claudeSubs[a.address]), el => el.child(h_flex().flex_none().gap(3).items_center().text_size(11).text_color(t.working)
+          .child(svg("mods/workspace-chrome/git-branch.svg").size(11))
+          .child(div().child(String(this.claudeSubs[a.address].length)))))
         .when(subs.length > 0, el => el.child(fold(a, subs)))
         .when(this.hovered === a.address, el => el.child(pin))
         .when(this.hovered !== a.address && Boolean(when), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - when))))
