@@ -1,0 +1,69 @@
+# project-tags
+
+Groups your agents by **project** and shows the project everywhere: in the agents list, on tab
+pills and on pane headers. A project is the terminal label `herdr.project` when you set one,
+otherwise the repo name of the agent's folder (else the folder name).
+
+## Parts
+
+One mod, several parts. Each block or popup picks its part with `props.part`:
+
+| `props.part` | Where | What it draws |
+|---|---|---|
+| *(none)* | sidebar block | Agents list: grouped by project (default), by priority, or by space. Sort button in the header (`{sortMenu: true}` is its popup). |
+| `"tabs"` | tab bar block | Tab pills with a project chip, the **Files / Changes / Editor** panel buttons, window buttons. |
+| `"pane"` | tab block's `pane.header` | Pane header: program icon, name, project chip, folder, status, split / zoom / close. |
+| `"picker"` | popup `{terminal}` | Pick or type a project for a terminal; "From folder" removes the tag. |
+| `"menu"` | popup `{terminal}` | Agent right-click menu: start new session with same tag, change project, open recent files, copy Claude session ID, close session. |
+
+Layout example:
+
+```json
+{ "id": "agents", "type": "block", "content": { "mod": "project-tags" } }
+{ "id": "tabs", "type": "block", "size": { "px": 42 }, "content": { "mod": "project-tags", "props": { "part": "tabs" } } }
+{ "tab": "active", "pane": { "header": { "content": { "mod": "project-tags", "props": { "part": "pane" } }, "height": 30 } } }
+```
+
+Any subset works, e.g. only the agents list with Herdr's own tab bar. The chips on tabs and panes
+need the agents list in the layout, because it works out each agent's project.
+
+## Using it
+
+- **Set a project:** right-click an agent → *Change project…*, or click a project chip on a tab or pane.
+- **Project headers:** click folds, double-click or right-click renames, the colored dot cycles the color.
+- **New session with same tag:** right-click an agent → a new tab in the same space and folder, same agent, same project.
+- **Closing a tab** with the ×, `ctrl-shift-w` or the tab menu asks first.
+- The Editor panel button shows only when the layout has an `editor` block.
+
+## Keys
+
+```json
+"global": { "ctrl-shift-w": "project-tags.close-tab" }
+```
+
+## State
+
+| Where | What |
+|---|---|
+| terminal label `herdr.project` | the tag (lives and ends with the terminal) |
+| shared `"projects"` | `{colors, alias}`: project colors and renames |
+| shared `"projects.of"` | `{address: project}`, published by the agents list for the chips |
+| shared `"projects.launch"` | a pending "new session with same tag" |
+| shared `"project-tags.sort"` | the agents list's sort |
+| localStorage | agents list: change times, pins; tab bar: open panel per space |
+
+## Files
+
+- `main.js` picks the part.
+- `agents.js`, `tabs.js`, `pane.js`, `picker.js`, `menu.js` are the parts (plain classes, not `View`s).
+- `core.js` holds the shared colors. Keep it free of mutable state: module scope is shared by every copy.
+- `*.svg` icons.
+
+## Needs
+
+- **Copy session ID:** a Claude Code `statusLine` script that writes
+  `~/.config/herdr-app/claude-status/<session_id>.json` with `{updated, terminal, session_id}`.
+  Without it the item is hidden.
+- **Open recent files:** reads the Claude Code transcript (`~/.claude/projects/…`), so Claude only.
+  Opens them in [editor-panel](../editor-panel/README.md) when present.
+- Runs `powershell` (transcript tail, clipboard) and `hc` (screen read, labels).
