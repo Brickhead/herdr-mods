@@ -41,6 +41,9 @@
   file (and renames its pane to the file name). Editors publish shared `"editor.state" {[pane]: {file, orig, dirty}}`;
   a mod isn't told its pane id, so each copy claims one (focused editor pane > state.orig match > only one).
   Editor copies in hidden tabs don't run until shown.
+  Editor panel: my-layout `panel-body` stack has an `editor` block (props `{panel:true}`, pane id "panel"), toggled by
+  my-tabs' "Editor" button like Files/Changes. Link clicks and agent-menu Open go there first (shared `"editor.open"
+  {pane:"panel"}` + layout.select/show), falling back to tab editor/split only when the panel has unsaved changes.
 - `my-spaces` (clone of `spaces`, used in my-layout): only change is its right-click menu opens `my-menu`
   (height 290) instead of `menu`; `my-menu`'s space items start with "New tab" (`tab.new {space}`).
 - my-agents rows: icon is the space's avatar (program icon when grouped by space) (letter on its `space.colors` color, as my-spaces draws it), name is

@@ -140,6 +140,16 @@
                       "content": {
                         "mod": "changes"
                       }
+                    },
+                    {
+                      "id": "editor",
+                      "type": "block",
+                      "content": {
+                        "mod": "editor",
+                        "props": {
+                          "panel": true
+                        }
+                      }
                     }
                   ],
                   "active": "files"

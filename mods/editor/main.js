@@ -5,6 +5,8 @@
 // know which panes answer and skip one with unsaved changes. A mod isn't told its pane id,
 // so a copy finds it: the focused editor pane (a new split is focused), else the one whose
 // state.orig is its props file, else the only one.
+// With props { panel: true } it is the Editor panel next to Files/Changes (my-layout's
+// "editor" block): pane id "panel", starts empty, keeps its last file in "editor.state".panel.
 // Ctrl+S saves (keys.json "mod:editor": "editor.save"); a save refuses if the file
 // changed on disk since it was loaded (Reload, then save again).
 
@@ -21,6 +23,7 @@ const CLAIMED = new Set(); // pane ids taken by copies of this source version
 
 export default class EditorPane extends View {
   init(_props, cx) {
+    this.panel = Boolean(props()?.panel);
     this.orig = props()?.file ?? null;
     this.file = this.orig;
     this.pane = null;
@@ -31,10 +34,19 @@ export default class EditorPane extends View {
     this.error = null;
     this.saving = false;
     if (checking()) return;
-    this.identify();
-    const was = this.pane ? shared("editor.state")?.[this.pane] : null;
-    if (was?.file && was.orig === this.orig) this.file = was.file; // switched before a restart
-    this.load(cx, props()?.line);
+    let line = props()?.line;
+    if (this.panel) {
+      this.pane = "panel";
+      // A copy starts when first shown: take a request made before that.
+      const req = shared("editor.open");
+      if (req?.pane === "panel" && req.file) { this.file = req.file; line = req.line; }
+      else this.file = shared("editor.state")?.panel?.file ?? null;
+    } else {
+      this.identify();
+      const was = this.pane ? shared("editor.state")?.[this.pane] : null;
+      if (was?.file && was.orig === this.orig) this.file = was.file; // switched before a restart
+    }
+    if (this.file) this.load(cx, line);
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
@@ -47,7 +59,7 @@ export default class EditorPane extends View {
   }
 
   identify() {
-    if (this.pane) return;
+    if (this.pane || this.panel) return;
     const eds = panes().filter((p) => p.mod === "editor" && !CLAIMED.has(p.pane));
     const st = shared("editor.state") ?? {};
     const me = eds.find((p) => p.focused)
@@ -62,7 +74,7 @@ export default class EditorPane extends View {
   publish() {
     if (!this.pane) return;
     const live = new Set(panes().map((p) => p.pane));
-    const st = Object.fromEntries(Object.entries(shared("editor.state") ?? {}).filter(([k]) => live.has(k)));
+    const st = Object.fromEntries(Object.entries(shared("editor.state") ?? {}).filter(([k]) => k === "panel" || live.has(k)));
     const mine = { file: this.file, orig: this.orig, dirty: this.dirty };
     const old = st[this.pane];
     if (old && old.file === mine.file && old.orig === mine.orig && old.dirty === mine.dirty) return;
@@ -99,7 +111,7 @@ export default class EditorPane extends View {
         this.dirty = false;
         this.error = null;
         this.publish();
-        if (this.pane) run("pane.rename", { pane: this.pane, name: base(file) });
+        if (this.pane && !this.panel) run("pane.rename", { pane: this.pane, name: base(file) });
       } catch (e) {
         this.error = `Can't open: ${e?.message ?? e}`;
       } finally { cx.notify(); }
@@ -123,13 +135,13 @@ export default class EditorPane extends View {
   }
 
   async close() {
-    if (this.pane) CLAIMED.delete(this.pane);
+    if (this.pane && !this.panel) CLAIMED.delete(this.pane);
     this.state?.release();
   }
 
   render(cx) {
     const t = theme();
-    if (!this.pane && !checking()) this.identify();
+    if (!this.pane && !this.panel && !checking()) this.identify();
     const req = shared("editor.open");
     if (this.pane && req?.pane === this.pane && req.at !== this.reqAt) {
       this.reqAt = req.at;
@@ -149,6 +161,8 @@ export default class EditorPane extends View {
         .child(btn("ed-save", this.saving ? "Saving…" : "Save", (cx) => this.save(cx), this.dirty && !this.saving)))
       .child(this.error
         ? div().p(16).text_size(12.5).text_color(t.muted).child(this.error)
+        : !this.file
+          ? div().p(16).text_size(12.5).text_color(t.dim).child("No file open. Ctrl+click a file link in a terminal, or use an agent's Open item.")
         : this.state
           ? div().flex_1().min_h(0).child(Editor.new(this.state))
           : div().p(16).text_size(12.5).text_color(t.dim).child("Loading…"));
