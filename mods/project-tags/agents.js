@@ -146,7 +146,7 @@ export default class Agents {
   }
 
   pick(a) {
-    openOverlay({ mod: "project-tags", kind: "popup", width: 260, height: 290, props: { part: "menu", terminal: a.address } });
+    openOverlay({ mod: "project-tags", kind: "popup", width: 260, height: 320, props: { part: "menu", terminal: a.address } });
   }
 
   // the agent menu's "Start new session with same tag" leaves shared "projects.launch":

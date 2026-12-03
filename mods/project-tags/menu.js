@@ -1,4 +1,5 @@
 // Right-click menu for an agent in the agents part. props: { terminal, overlay }.
+// "Fork session" (Claude): the same, running claude --resume <id> --fork-session.
 // "Start new session with same tag": a new tab in the agent's space and folder, running
 // the same agent, tagged with the same project. This popup closes at once, so it leaves
 // shared "projects.launch" { space, project, known, at }; the agents part watches for the new
@@ -9,8 +10,8 @@ import { v_flex, h_flex } from "gpui-base";
 import { props, closeOverlay, theme, shared, setShared, agents, panes, spaces, run, openOverlay, knownAgents, notify, exec, appHome, home, checking, readTextFile } from "herdr";
 import * as fs from "fs/promises";
 
-// Claude's session id for a terminal: ~/.claude/statusline.ps1 saves each session's status
-// to claude-status/<session_id>.json with the terminal it runs in; newest file wins.
+// Claude's session for a terminal ({id, cwd}): ~/.claude/statusline.ps1 saves each session's
+// status to claude-status/<session_id>.json with the terminal it runs in; newest file wins.
 async function claudeSession(terminal) {
   const dir = `${appHome()}/claude-status`;
   let best = null;
@@ -18,10 +19,10 @@ async function claudeSession(terminal) {
     if (!name.endsWith(".json") || name.startsWith(".")) continue;
     try {
       const j = JSON.parse(await fs.readFile(`${dir}/${name}`, "utf8"));
-      if (j.terminal === terminal && j.session_id && (!best || (j.updated ?? 0) > best.updated)) best = { id: j.session_id, updated: j.updated ?? 0 };
+      if (j.terminal === terminal && j.session_id && (!best || (j.updated ?? 0) > best.updated)) best = { id: j.session_id, cwd: j.cwd ?? null, updated: j.updated ?? 0 };
     } catch {}
   }
-  return best?.id ?? null;
+  return best;
 }
 
 const PATH = /(?<![\w\/\\])[A-Za-z]:[\\/][^\s`"'<>|*?()\[\]]+\.[A-Za-z0-9]{1,8}/g;
@@ -108,9 +109,10 @@ export default class AgentMenu {
       cx.notify();
     });
     this.session = null; // Claude session id, if this terminal runs Claude Code
+    this.sessionCwd = null; // the folder it was started in (resume finds the session from there)
     this.files = []; // recent files the agent wrote or named, for "Open <file>"
     if (a && !on && !checking()) cx.spawn(async (cx) => {
-      try { this.session = await claudeSession(a.address); } catch {}
+      try { const s = await claudeSession(a.address); this.session = s?.id ?? null; this.sessionCwd = s?.cwd ?? null; } catch {}
       try { this.files = this.session ? await transcriptFiles(this.session) : await screenFiles(a.address); } catch {}
       cx.notify();
     });
@@ -170,6 +172,23 @@ export default class AgentMenu {
     run("tab.new", { space: a.space, ...(cwd ? { folder: cwd } : {}), ...(argv ? { argv } : {}) });
   }
 
+  // A copy of this Claude conversation in a new tab of the same space, same folder and project
+  // tag: claude --resume <id> --fork-session. The original keeps running, untouched.
+  forkSession() {
+    const a = this.agent(), id = this.session;
+    closeOverlay(props()?.overlay);
+    if (!a || !id) return;
+    const project = (shared("projects.of") ?? {})[a.address] ?? null;
+    const cwd = this.sessionCwd ?? panes().find((p) => p.pane === a.pane)?.cwd ?? null;
+    const base = this.argvFor(a) ?? ["claude"];
+    const name = `${(a.title ?? "").trim() || a.program?.name || "Claude"} (fork)`;
+    const space = spaces().find((s) => s.id === a.space);
+    const tabs = (space?.tabs ?? []).map((t) => t.id);
+    const known = panes().filter((p) => p.terminal).map((p) => p.terminal);
+    if (project) setShared("projects.launch", { space: a.space, project, known, tabs, at: Date.now() });
+    run("tab.new", { space: a.space, ...(cwd ? { folder: cwd } : {}), argv: [...base, "--resume", id, "--fork-session", "-n", name] });
+  }
+
   changeProject() {
     const terminal = props()?.terminal;
     closeOverlay(props()?.overlay);
@@ -197,6 +216,7 @@ export default class AgentMenu {
   items() {
     return [
       ["Start new session with same tag", "plus", () => this.newSame()],
+      ...(this.session ? [["Fork session", "git-branch", () => this.forkSession()]] : []),
       ["Change project…", "folder", () => this.changeProject()],
       ...this.files.map((f) => [`Open ${f.split(/[\\/]/).pop()}`, "file-text", () => this.openFile(f)]),
       ...(this.session ? [["Copy session ID", "layers", () => this.copySession()]] : []),

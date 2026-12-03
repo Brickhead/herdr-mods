@@ -73,6 +73,8 @@ Left to right:
 - **Agent menu** (right-click a row, `project-tags` (menu)):
   - **Start new session with same tag**: a new tab in the same space and folder, running
     the same agent, tagged with the same project.
+  - **Fork session** (Claude only): a new tab in the session's folder running
+    `claude --resume <id> --fork-session -n "<title> (fork)"`, tagged with the same project.
   - **Change project…** opens the project picker described above.
   - **Open <file>** (up to 3): the files the agent most recently wrote or named, read from
     the Claude transcript tail. Bare file names resolve to a path the session used or to a
@@ -141,9 +143,9 @@ Left to right:
 
 ## Watch out
 
-- **Copy session ID** needs a Claude Code `statusLine` script that writes
+- **Fork session** and **Copy session ID** need a Claude Code `statusLine` script that writes
   `~/.config/herdr-app/claude-status/<session_id>.json` containing at least
-  `{updated, terminal: $env:HC_TERMINAL_ID, session_id, cwd}`. Without it, the item is
+  `{updated, terminal: $env:HC_TERMINAL_ID, session_id, cwd}`. Without it, these items are
   hidden.
 - **Open <file>** reads `~/.claude/projects/<slug>/<session>.jsonl`, so it is Claude Code
   only.

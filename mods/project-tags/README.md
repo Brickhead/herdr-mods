@@ -14,7 +14,7 @@ One mod, several parts. Each block or popup picks its part with `props.part`:
 | `"tabs"` | tab bar block | Tab pills with a project chip, the **Files / Changes / Editor** panel buttons, window buttons. |
 | `"pane"` | tab block's `pane.header` | Pane header: program icon, name, project chip, folder, status, split / zoom / close. |
 | `"picker"` | popup `{terminal}` | Pick or type a project for a terminal; "From folder" removes the tag. |
-| `"menu"` | popup `{terminal}` | Agent right-click menu: start new session with same tag, change project, open recent files, copy Claude session ID, close session. |
+| `"menu"` | popup `{terminal}` | Agent right-click menu: start new session with same tag, fork session (Claude), change project, open recent files, copy Claude session ID, close session. |
 
 Layout example:
 
@@ -32,6 +32,9 @@ need the agents list in the layout, because it works out each agent's project.
 - **Set a project:** right-click an agent → *Change project…*, or click a project chip on a tab or pane.
 - **Project headers:** click folds, double-click or right-click renames, the colored dot cycles the color.
 - **New session with same tag:** right-click an agent → a new tab in the same space and folder, same agent, same project.
+- **Fork session** (Claude): right-click an agent → a new tab with a copy of its conversation
+  (`claude --resume <id> --fork-session -n "<title> (fork)"`), in the session's folder, same project.
+  The original keeps running. Needs the statusline script below to know the session ID.
 - **Closing a tab** with the ×, `ctrl-shift-w` or the tab menu asks first.
 - The Editor panel button shows only when the layout has an `editor` block.
 
@@ -61,9 +64,9 @@ need the agents list in the layout, because it works out each agent's project.
 
 ## Needs
 
-- **Copy session ID:** a Claude Code `statusLine` script that writes
-  `~/.config/herdr-app/claude-status/<session_id>.json` with `{updated, terminal, session_id}`.
-  Without it the item is hidden.
+- **Fork session, Copy session ID:** a Claude Code `statusLine` script that writes
+  `~/.config/herdr-app/claude-status/<session_id>.json` with `{updated, terminal, session_id, cwd}`.
+  Without it these items are hidden.
 - **Open recent files:** reads the Claude Code transcript (`~/.claude/projects/…`), so Claude only.
   Opens them in [editor-panel](../editor-panel/README.md) when present.
 - Runs `powershell` (transcript tail, clipboard) and `hc` (screen read, labels).
