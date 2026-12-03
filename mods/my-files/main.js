@@ -340,11 +340,11 @@ export default class Files extends View {
     this.picked = path;
     const tab = focused()?.tab, st = shared("editor.state") ?? {};
     const inTab = panes().filter(p => p.tab === tab);
-    const ed = inTab.find(p => p.mod === "editor" && st[p.pane] && !st[p.pane].dirty);
+    const ed = inTab.find(p => p.mod === "editor-panel" && st[p.pane] && !st[p.pane].dirty);
     if (ed) setShared("editor.open", { pane: ed.pane, file, line: null, at: Date.now() });
     else {
       const f = inTab.find(p => p.focused && !p.mod) ?? inTab.find(p => !p.mod) ?? inTab[0];
-      run("pane.split", { direction: "right", ...(f ? { pane: f.pane } : {}), mod: "editor", props: { file } });
+      run("pane.split", { direction: "right", ...(f ? { pane: f.pane } : {}), mod: "editor-panel", props: { file } });
     }
     cx.notify();
   }

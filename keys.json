@@ -71,7 +71,7 @@
     "ctrl-insert": "terminal.copy",
     "shift-insert": "terminal.paste"
   },
-  "mod:editor": {
-    "ctrl-s": "editor.save"
+  "mod:editor-panel": {
+    "ctrl-s": "editor-panel.save"
   }
 }

@@ -120,7 +120,7 @@ export default class AgentMenu extends View {
     const a = this.agent();
     closeOverlay(props()?.overlay);
     if (!a || !file) return;
-    // Reuse the tab's editor (see mods/editor/main.js), unless it has unsaved changes.
+    // Reuse the tab's editor (see mods/editor-panel/main.js), unless it has unsaved changes.
     const st = shared("editor.state") ?? {};
     if (!st.panel?.dirty) {
       setShared("editor.open", { pane: "panel", file, line: null, at: Date.now() });
@@ -128,9 +128,9 @@ export default class AgentMenu extends View {
       run("layout.show", { id: "panel" });
       return;
     }
-    const ed = panes().find((p) => p.mod === "editor" && p.tab === a.tab && st[p.pane] && !st[p.pane].dirty);
+    const ed = panes().find((p) => p.mod === "editor-panel" && p.tab === a.tab && st[p.pane] && !st[p.pane].dirty);
     if (ed) { setShared("editor.open", { pane: ed.pane, file, line: null, at: Date.now() }); return; }
-    run("pane.split", { direction: "right", ...(a.pane ? { pane: a.pane } : {}), mod: "editor", props: { file } });
+    run("pane.split", { direction: "right", ...(a.pane ? { pane: a.pane } : {}), mod: "editor-panel", props: { file } });
   }
 
   copySession() {

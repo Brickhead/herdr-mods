@@ -7,7 +7,7 @@
 // state.orig is its props file, else the only one.
 // With props { panel: true } it is the Editor panel next to Files/Changes (my-layout's
 // "editor" block): pane id "panel", starts empty, keeps its last file in "editor.state".panel.
-// Ctrl+S saves (keys.json "mod:editor": "editor.save"); a save refuses if the file
+// Ctrl+S saves (keys.json "mod:editor-panel": "editor-panel.save"); a save refuses if the file
 // changed on disk since it was loaded (Reload, then save again).
 
 import { View, div, svg } from "gpui-kit";
@@ -60,7 +60,7 @@ export default class EditorPane extends View {
 
   identify() {
     if (this.pane || this.panel) return;
-    const eds = panes().filter((p) => p.mod === "editor" && !CLAIMED.has(p.pane));
+    const eds = panes().filter((p) => p.mod === "editor-panel" && !CLAIMED.has(p.pane));
     const st = shared("editor.state") ?? {};
     const me = eds.find((p) => p.focused)
       ?? eds.find((p) => this.orig && st[p.pane]?.orig === this.orig)

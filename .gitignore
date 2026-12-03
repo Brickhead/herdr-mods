@@ -15,7 +15,7 @@ layouts/*
 !mods/
 mods/*
 !mods/agent-menu/
-!mods/editor/
+!mods/editor-panel/
 !mods/my-agents/
 !mods/my-menu/
 !mods/my-pane/

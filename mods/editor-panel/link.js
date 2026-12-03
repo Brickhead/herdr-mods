@@ -16,7 +16,7 @@ export function handleLink({ link, source }) {
     run("layout.show", { id: "panel" });
     return "handled";
   }
-  const ed = panes().find((p) => p.mod === "editor" && p.tab === tab && st[p.pane] && !st[p.pane].dirty);
+  const ed = panes().find((p) => p.mod === "editor-panel" && p.tab === tab && st[p.pane] && !st[p.pane].dirty);
   if (ed) {
     setShared("editor.open", { pane: ed.pane, file, line, at: Date.now() });
     return "handled";
@@ -24,7 +24,7 @@ export function handleLink({ link, source }) {
   run("pane.split", {
     direction: "right",
     ...(source.pane ? { pane: source.pane } : {}),
-    mod: "editor",
+    mod: "editor-panel",
     props: { file, ...(line ? { line } : {}) },
   });
   return "handled";

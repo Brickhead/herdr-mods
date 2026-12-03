@@ -145,7 +145,7 @@
                       "id": "editor",
                       "type": "block",
                       "content": {
-                        "mod": "editor",
+                        "mod": "editor-panel",
                         "props": {
                           "panel": true
                         }
@@ -195,6 +195,6 @@
     16
   ],
   "link_handlers": [
-    "editor"
+    "editor-panel"
   ]
 }
