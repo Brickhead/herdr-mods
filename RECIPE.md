@@ -83,6 +83,8 @@ Left to right:
   - Clicking a folder expands it. Clicking a file opens it in an editor pane split to the
     right of the tab's terminal. Later clicks reuse that editor unless it has unsaved
     changes.
+  - Right-click a file or folder (tree or search results): **Show in Explorer** (`files-menu`
+    popup, `explorer.exe /select,`).
   - The list keeps its scroll and open folders. Focusing the editor pane does not change
     the listed folder.
   - Search:
@@ -119,6 +121,7 @@ Left to right:
     - The full file list comes from `git ls-files --cached --others --exclude-standard`,
       else a recursive listing.
     - Results render in a `v_virtual_list` with `on_item_click`.
+  - `files-menu` (popup, `{path}`): Show in Explorer / Finder.
   - `editor`:
     - A pane mod `{file, line?}`, or the panel `{panel: true}`, built on
       `EditorState` / `Editor`.

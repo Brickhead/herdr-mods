@@ -5,7 +5,7 @@
 // The search box filters every file under the folder (git ls-files, else a recursive listing).
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
-import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, shared, setShared, run } from "herdr";
+import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, shared, setShared, run, openOverlay } from "herdr";
 
 // Git, locally: "git" when it starts, else Git for Windows' own git.exe. Here a stale Scoop shim
 // (shims\git.exe -> an uninstalled scoop\apps\git) comes first on Herdr's PATH and exits 2 with no output.
@@ -323,10 +323,20 @@ export default class Files extends View {
   }
 
   // A click on a file: an editor pane in the shown tab shows it, beside the list.
+  // Absolute local path of a listed path, with the platform's separators.
+  abs(path) {
+    return window()?.platform === "windows" ? `${this.root.replace(/[\\/]+$/, "")}\\${path.replace(/\//g, "\\")}` : `${this.root}/${path}`;
+  }
+
+  // Right-click on a row: a small menu for that file or folder (local folders only).
+  menu(path) {
+    if (this.on || !this.root) return;
+    openOverlay({ mod: "files-menu", kind: "popup", width: 200, height: 52, at: "pointer", props: { path: this.abs(path) } });
+  }
+
   open(path, cx) {
     if (this.on) return this.show(path, cx);
-    const win = window()?.platform === "windows";
-    const file = win ? `${this.root.replace(/[\\/]+$/, "")}\\${path.replace(/\//g, "\\")}` : `${this.root}/${path}`;
+    const file = this.abs(path);
     this.picked = path;
     const tab = focused()?.tab, st = shared("editor.state") ?? {};
     const inTab = panes().filter(p => p.tab === tab);
@@ -366,6 +376,7 @@ export default class Files extends View {
       out.push(h_flex().id(`file-${path}`).h(28).flex_none().pl(8 + depth * 18).pr(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
         .when(!entry.dir && path === this.picked, el => el.bg(t.selected))
         .on_click((_e, cx) => entry.dir ? this.toggle(path, cx) : this.open(path, cx))
+        .on_mouse_down("right", () => this.menu(path))
         .child(entry.dir ? svg(`mods/my-files/chevron-${open ? "down" : "right"}.svg`).size(12).flex_none().text_color(t.dim) : div().w(12).flex_none())
         .child(svg(`mods/my-files/${entry.dir ? "folder" : "file"}.svg`).size(14).flex_none().text_color(t.muted))
         .child(div().flex_1().min_w(0).truncate().child(entry.name))
@@ -411,7 +422,7 @@ export default class Files extends View {
         // Only the rows on screen are built, however many files match.
         return el.child(div().flex_1().min_h(0).relative()
           .child(v_virtual_list("files-hits", hits.length, 28, i => hits[i], r => hits.slice(r.start, r.end).map(f => this.hitRow(f, t)))
-            .on_item_click((f, cx) => this.open(f, cx)).absolute().inset_0().px(6).py(4))
+            .on_item_click((f, cx) => this.open(f, cx)).on_item_secondary_click(f => this.menu(f)).absolute().inset_0().px(6).py(4))
           .child(Scrollbar.vertical("files-hits").absolute().inset_0()));
       })
       .when(!this.file && !this.query, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.rows("", 0, [], t))

@@ -21,6 +21,7 @@ mods/*
 !mods/my-pane/
 !mods/my-spaces/
 !mods/my-files/
+!mods/files-menu/
 !mods/my-tabs/
 !mods/project-pick/
 mods/**/jsconfig.json
