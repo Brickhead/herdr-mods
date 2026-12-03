@@ -110,7 +110,7 @@ function shortcut(name, args) {
   return k ? k.keys : "";
 }
 
-export default class Menu extends View {
+export default class Menu {
   init(_props, cx) {
     this.at = 0;
     this.git = null;

@@ -77,7 +77,7 @@ export function tone(t, status) {
   return t[status] ?? t.unknown;
 }
 
-export default class Spaces extends View {
+export default class Spaces {
   init(_props, cx) {
     this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
     this.checked = {}; // where() -> when it was last looked at
@@ -302,7 +302,7 @@ export default class Spaces extends View {
 
   menu(w) {
     // A popup is as tall as its items; height is only the most.
-    openOverlay({ mod: "my-menu", kind: "popup", width: 200, height: 290, props: { tab: "space", target: { id: w.id } } });
+    openOverlay({ mod: "spaces-rightclick-menu", kind: "popup", width: 200, height: 290, props: { tab: "space", target: { id: w.id } } });
   }
 
   orderingDue(now) {

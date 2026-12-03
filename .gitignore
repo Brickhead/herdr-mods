@@ -17,9 +17,8 @@ mods/*
 !mods/agent-menu/
 !mods/editor-panel/
 !mods/my-agents/
-!mods/my-menu/
 !mods/my-pane/
-!mods/my-spaces/
+!mods/spaces-rightclick-menu/
 !mods/files-searchable/
 !mods/my-tabs/
 !mods/project-pick/
