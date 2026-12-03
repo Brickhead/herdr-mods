@@ -14,6 +14,11 @@ a Files panel with fast search, and a small built-in editor for files agents men
 
 Each works on its own in a layout.
 
+**Tip:** for Ctrl+click on file names in agent output, tell your agent to print file links as
+`[name](file:///C:/full/path)`. Herdr can't click backslash paths or bare names. The instruction to
+paste into your `CLAUDE.md` / `AGENTS.md` is in
+[editor-panel's README](mods/editor-panel/README.md#make-your-agents-print-clickable-file-links).
+
 See [RECIPE.md](RECIPE.md) for what it does and how it's built.
 
 ## Install

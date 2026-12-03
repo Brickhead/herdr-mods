@@ -150,8 +150,11 @@ Left to right:
 - **Mod panes aren't told their pane id.** Each editor copy claims one: the focused editor
   pane, else the pane whose saved state matches its file, else the only one. Editor copies
   in hidden tabs don't run until shown.
-- **Herdr skips backslash and bare-name paths** for Ctrl+click. Agents should print file
-  links as markdown `[name](file:///C:/path/name)`.
+- **Herdr skips backslash and bare-name paths** for Ctrl+click, and agents on Windows print
+  mostly those, so few file mentions are clickable out of the box. Tell the agent to print file
+  links as markdown `[name](file:///C:/path/name)`: add the instruction from
+  [editor-panel's README](mods/editor-panel/README.md#make-your-agents-print-clickable-file-links)
+  to `~/.claude/CLAUDE.md` or the project's `AGENTS.md`.
 - **Virtual list rows can't have handlers.** Use `on_item_click`. A plain list of
   thousands of rows re-renders on every app change and lags.
 - **`git` on Windows:** a stale Scoop shim on PATH makes `exec("git")` exit 2 with no
