@@ -1,5 +1,5 @@
 // A pane's header, for layouts that frame their panes:
-//   { "tab": "active", "pane": { "header": { "content": { "mod": "my-pane" } } } }
+//   { "tab": "active", "pane": { "header": { "content": { "mod": "project-tags", "props": { "part": "pane" } } } } }
 // Shows the program's icon (the app's program table), the agent's name or
 // the terminal's title, the folder, and the agent's status; buttons split, zoom and close
 // this pane. Props from the app: { pane, terminal }. Click: focus the pane.
@@ -9,7 +9,7 @@ import { h_flex } from "gpui-base";
 import { panes, props, run, theme, home, layout, shared, openOverlay } from "herdr";
 import { MARK, projectColor } from "./core.js";
 
-// Project colors (same table in my-agents, my-tabs, project-pick). my-agents publishes
+// Project colors (same table in the agents part, the tab bar, the picker). the agents part publishes
 // every agent's project in shared "projects.of" { address: name }; colors in shared "projects".
 
 

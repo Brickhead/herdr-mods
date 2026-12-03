@@ -1,6 +1,6 @@
 // Pick an agent's project. props: { terminal, overlay }.
 // A pick writes the terminal label `herdr.project`; "From folder" removes it, so the
-// project goes back to the repo/folder name (my-agents works that out and publishes
+// project goes back to the repo/folder name (the agents part works that out and publishes
 // every agent's project in shared "projects.of"). Typing a new name and Enter makes one.
 
 import { View, div, svg } from "gpui-kit";
@@ -8,7 +8,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { props, closeOverlay, theme, shared, terminals, hc, notify } from "herdr";
 import { MARK } from "./core.js";
 
-// Same colors as my-agents / my-pane / my-tabs.
+// Same colors as the agents part / the pane part / the tab bar.
 
 export default class ProjectPick {
   init(_props, cx) {

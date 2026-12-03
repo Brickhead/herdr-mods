@@ -1,5 +1,5 @@
 // A small text editor pane. props: { file, line? }.
-// Opened by Ctrl+click on a file path (link.js), or agent-menu's "Open <file>". Openers reuse
+// Opened by Ctrl+click on a file path (link.js), or the agent menu's "Open <file>". Openers reuse
 // the tab's editor: they set shared "editor.open" { pane, file, line, at } and this copy loads
 // it. Each copy publishes shared "editor.state" { [pane]: { file, orig, dirty } } so openers
 // know which panes answer and skip one with unsaved changes. A mod isn't told its pane id,

@@ -1,13 +1,27 @@
 # Local setup notes
 
-- Layout `my-layout` (clone of `main`) swaps in `my-agents`, `my-tabs`, `my-pane` (clones) to show agent projects.
+## My mods (4, each usable on its own in a layout)
+
+- `project-tags`: agents grouped by project, everywhere. Parts by `props.part`: none = agents list (null props, so
+  its localStorage is `data/project-tags/store.json`; `{sortMenu}` = its sort popup), `"tabs"` = tab bar,
+  `"pane"` = pane header, `"picker"` = project picker popup `{terminal}`, `"menu"` = agent right-click popup
+  `{terminal}`. `main.js` dispatches; parts are plain classes (not `extends View`) in agents/tabs/pane/picker/menu.js;
+  `core.js` holds shared colors (no mutable state: module scope is shared by every copy). Only the tabs part calls
+  `nextCommand()` (`project-tags.close-tab`).
+- `files-searchable`: Files panel as a searchable picker; `{menu: absPath}` = its right-click popup (Show in
+  Explorer). Opens files in `editor-panel` when that mod exists, else its own read-only preview.
+- `editor-panel`: the editor (pane mod, side panel `{panel:true}`, Ctrl+click link handler).
+- `spaces-rightclick-menu`: spaces sidebar (null props) + context menu (`{tab, target}`) used by spaces and tab pills.
+- Restructured 2026-12-03 from 10 `my-*`-style mods; rollback point: git tag `pre-restructure`.
+
+- Layout `my-layout` (clone of `main`) uses `project-tags` for the agents list, tab bar and pane headers.
   Spaces sidebar is the shipped `spaces`.
 - Agent project = terminal label `herdr.project` (manual), else repo name of its cwd (else folder name),
   through renames in shared `"projects".alias`. Colors in shared `"projects".colors`.
-  `my-agents` computes and publishes `{address: project}` in shared `"projects.of"`; my-tabs/my-pane read it.
-- `project-pick` popup (props `{terminal}`) sets/clears the label. Opened by right-click on agent row,
+  `project-tags` (agents) computes and publishes `{address: project}` in shared `"projects.of"`; project-tags (tabs)/project-tags (pane) read it.
+- `project-tags` (picker) popup (props `{terminal}`) sets/clears the label. Opened by right-click on agent row,
   click on the project chip in pane headers or tab pills.
-- Agents list sort "Grouped by project" is default (shared `"my-agents.sort"`). Group header: click folds,
+- Agents list sort "Grouped by project" is default (shared `"project-tags.sort"`). Group header: click folds,
   double-/right-click or pencil renames, color dot cycles color.
 - Person's projects often share one folder, so manual tags matter.
 
@@ -26,14 +40,14 @@
   Match to Herdr agents by `terminal` = local terminal address. Files are never cleaned up: mods should
   ignore stale ones (old `updated`, or terminal no longer in `terminals()`).
 - No mod reads this yet (planned: show it in Herdr). Read it with `readTextFile` and watch the folder with `watchFolder`.
-- `agent-menu` popup (right-click agent row): "Start new session with same tag" (tab.new in same space/folder,
-  same agent; my-agents labels the new terminal via shared `"projects.launch"`), "Change project…", "Copy session ID" (Claude only: newest claude-status/*.json whose `terminal` matches, written by ~/.claude/statusline.ps1; Set-Clipboard), "Close session" (confirm, then pane.close).
-- Tab close asks first: my-tabs × and `ctrl-shift-w` (`my-tabs.close-tab`, keys.json) and `my-menu`
+- `project-tags` (menu) popup (right-click agent row): "Start new session with same tag" (tab.new in same space/folder,
+  same agent; project-tags (agents) labels the new terminal via shared `"projects.launch"`), "Change project…", "Copy session ID" (Claude only: newest claude-status/*.json whose `terminal` matches, written by ~/.claude/statusline.ps1; Set-Clipboard), "Close session" (confirm, then pane.close).
+- Tab close asks first: project-tags (tabs) × and `ctrl-shift-w` (`project-tags.close-tab`, keys.json) and `spaces-rightclick-menu` (menu)
   (clone of `menu`, used for tab right-click) open the shipped `confirm` dialog, then `tab.close {confirmed:true}`.
   Pane close (pane header ×, ctrl-shift-x) does not ask.
-- `editor` mod (mine): pane mod `{file, line?}`, editable EditorState, Ctrl+S saves (keys.json `"mod:editor"` → `editor.save`),
+- `editor-panel` mod (mine): pane mod `{file, line?}`, editable EditorState, Ctrl+S saves (keys.json `"mod:editor-panel"` → `editor-panel.save`),
   writeTextFile with the loaded text as `expected` (refuses if changed on disk; Reload button). Opened by:
-  Ctrl+click on a text-file path (`link.js`, in my-layout `link_handlers`; Herdr skips backslash and bare-name paths, so backslash C: paths never reach it), and agent-menu "Open <file>" (3 most recent files) from
+  Ctrl+click on a text-file path (`link.js`, in my-layout `link_handlers`; Herdr skips backslash and bare-name paths, so backslash C: paths never reach it), and project-tags (menu) "Open <file>" (3 most recent files) from
   the Claude transcript tail (Write/Edit file_path, C:\ paths in replies, bare names matched to a full path the session used
   or found in its cwd; `hc read` is unreliable for Claude's fullscreen
   view), else last path on screen. Split opens right of the agent's pane, unless the tab already has an editor
@@ -42,16 +56,16 @@
   a mod isn't told its pane id, so each copy claims one (focused editor pane > state.orig match > only one).
   Editor copies in hidden tabs don't run until shown.
   Editor panel: my-layout `panel-body` stack has an `editor` block (props `{panel:true}`, pane id "panel"), toggled by
-  my-tabs' "Editor" button like Files/Changes. Link clicks and agent-menu Open go there first (shared `"editor.open"
+  project-tags (tabs)' "Editor" button like Files/Changes. Link clicks and project-tags (menu) Open go there first (shared `"editor.open"
   {pane:"panel"}` + layout.select/show), falling back to tab editor/split only when the panel has unsaved changes.
-- `my-spaces` (clone of `spaces`, used in my-layout): only change is its right-click menu opens `my-menu`
-  (height 290) instead of `menu`; `my-menu`'s space items start with "New tab" (`tab.new {space}`).
-- my-agents rows: icon is the space's avatar (program icon when grouped by space) (letter on its `space.colors` color, as my-spaces draws it), name is
+- `spaces-rightclick-menu` (clone of `spaces`, used in my-layout): only change is its right-click menu opens `spaces-rightclick-menu` (menu)
+  (height 290) instead of `menu`; `spaces-rightclick-menu` (menu)'s space items start with "New tab" (`tab.new {space}`).
+- project-tags (agents) rows: icon is the space's avatar (program icon when grouped by space) (letter on its `space.colors` color, as spaces-rightclick-menu draws it), name is
   the agent's description (title); space and program are in the tooltip. Falls back to program/space name when the
   title is empty or just a tab number.
-- my-agents "Grouped by space": space header (avatar tile + name, like my-spaces rows) > project subheaders (same projectHeader: fold, color, rename; indented
+- project-tags (agents) "Grouped by space": space header (avatar tile + name, like spaces-rightclick-menu rows) > project subheaders (same projectHeader: fold, color, rename; indented
   10px) > agents. A project can head several spaces, so rename edits only the header it started from (`editingGroup`).
-- `my-files` (clone of `files`, used in my-layout's panel): a file picker only, list and scroll kept. Clicking a local
+- `files-searchable` (clone of `files`, used in my-layout's panel): a file picker only, list and scroll kept. Clicking a local
   file opens it in an editor pane in the shown tab (the tab's clean editor switches via shared `"editor.open" {pane}`,
   else `pane.split` right of its terminal), beside the list. A focused mod pane doesn't change the listed folder
   (uses its tab's terminal folder). Search box: whitespace words matched in paths over `git ls-files --cached --others
@@ -59,4 +73,4 @@
   Remote spaces keep the shipped read-only preview (the editor reads local files only).
 - Git from mods: stale Scoop shims (`C:\ProgramData\scoop\shims\git.*`, target uninstalled) used to come first on
   Herdr's PATH, so `exec("git", ...)` exited 2 with no output. Removed 2026-12-03; `git` is now
-  `C:\Program Files\Git\cmd\git.exe`. `my-files` keeps a fallback to that path (`git()` helper) as a safety net.
+  `C:\Program Files\Git\cmd\git.exe`. `files-searchable` keeps a fallback to that path (`git()` helper) as a safety net.

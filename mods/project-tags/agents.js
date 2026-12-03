@@ -1,9 +1,9 @@
 // Agents in grouped or priority views; parents take their most urgent sub-agent's place.
 //
-// my-agents: adds "Grouped by project" (the default). An agent's project is its
-// terminal label `herdr.project` (set with the project-pick popup: right-click a row),
+// the agents part: adds "Grouped by project" (the default). An agent's project is its
+// terminal label `herdr.project` (set with the the picker popup: right-click a row),
 // else its repo's name (else its folder's), through any rename. Every agent's project
-// is published in shared "projects.of" { address: name } for my-pane and my-tabs;
+// is published in shared "projects.of" { address: name } for the pane part and the tab bar;
 // colors and renames of automatic names live in shared "projects" { colors, alias }.
 // Group header: click folds, double-/right-click or the pencil renames, the dot recolors.
 
@@ -12,7 +12,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, exec, hc } from "herdr";
 import { MARK, PALETTE } from "./core.js";
 
-// Project colors (same table in my-pane, my-tabs, project-pick).
+// Project colors (same table in the pane part, the tab bar, the picker).
 const base = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
 // A repo's name from its git folder: the folder holding .git, a bare repo's own
 // name, or the folder holding a hidden bare repo (<project>/.bare).
@@ -149,7 +149,7 @@ export default class Agents {
     openOverlay({ mod: "project-tags", kind: "popup", width: 260, height: 290, props: { part: "menu", terminal: a.address } });
   }
 
-  // agent-menu's "Start new session with same tag" leaves shared "projects.launch":
+  // the agent menu's "Start new session with same tag" leaves shared "projects.launch":
   // label the new tab's terminal in that space once it shows up (15 s at most).
   checkLaunch(cx) {
     const l = shared("projects.launch");

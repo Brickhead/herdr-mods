@@ -7,7 +7,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";
 
-// Ask before closing a tab (my-tabs' ×, its "my-tabs.close-tab" key, my-menu's Close).
+// Ask before closing a tab (the tab bar' ×, its "project-tags.close-tab" key, the right-click menu's Close).
 function confirmCloseTab(id, label) {
   const space = spaces().find((s) => (s.tabs ?? []).some((t) => t.id === id));
   const tab = space?.tabs.find((t) => t.id === id);

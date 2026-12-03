@@ -3,7 +3,7 @@ import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand, checking, readTextFile, appHome } from "herdr";
 import { MARK, projectColor } from "./core.js";
 
-// Ask before closing a tab (my-tabs' ×, its "project-tags.close-tab" key, my-menu's Close).
+// Ask before closing a tab (the tab bar' ×, its "project-tags.close-tab" key, the right-click menu's Close).
 function confirmCloseTab(id, label) {
   const space = spaces().find((s) => (s.tabs ?? []).some((t) => t.id === id));
   const tab = space?.tabs.find((t) => t.id === id);
@@ -19,7 +19,7 @@ function confirmCloseTab(id, label) {
 }
 
 
-// Project colors (same table in my-agents, my-tabs, project-pick). my-agents publishes
+// Project colors (same table in the agents part, the tab bar, the picker). the agents part publishes
 // every agent's project in shared "projects.of" { address: name }; colors in shared "projects".
 
 
@@ -179,7 +179,8 @@ export default class Tabs {
       ? Math.max(10, (root.traffic_lights[0] + 64) / settings().zoom - (sidebar?.hidden ? 0 : sidebar?.size?.px ?? 0))
       : 10;
     const panel = find(root, "panel"), body = find(root, "panel-body");
-    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), "editor"];
+    // Editor shows only when the layout has an editor block (editor-panel in the side panel).
+    const enabled = [...(shared("workspace.panels") ?? ["files", "changes"]), ...(find(root, "editor") ? ["editor"] : [])];
     this.syncPanel(space, panel, body, enabled);
     const panelButton = (id, label, icon) => {
       const on = panel && !panel.hidden && body?.active === id;
@@ -200,7 +201,7 @@ export default class Tabs {
       .child(button("tab-new", "+", () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })))
       .when(enabled.includes("files"), el => el.child(panelButton("files", "Files", "mods/files/file.svg")))
       .when(enabled.includes("changes"), el => el.child(panelButton("changes", "Changes", "mods/changes/changes.svg")))
-      .child(panelButton("editor", "Editor", "mods/workspace-chrome/file-text.svg"))
+      .when(enabled.includes("editor"), el => el.child(panelButton("editor", "Editor", "mods/workspace-chrome/file-text.svg")))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/project-tags/win-min.svg").size(16) : "−", () => run("window.minimize")))
         .child(button("maximize", w.platform === "windows" ? svg(`mods/project-tags/${w.maximized ? "win-restore" : "win-max"}.svg`).size(16) : "□", () => run("window.maximize")))
         .child(button("close-window", w.platform === "windows" ? svg("mods/project-tags/win-close.svg").size(16) : svg("mods/pane/close.svg").size(13), () => run("window.close"))));

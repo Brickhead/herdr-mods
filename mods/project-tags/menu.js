@@ -1,7 +1,7 @@
-// Right-click menu for an agent in my-agents. props: { terminal, overlay }.
+// Right-click menu for an agent in the agents part. props: { terminal, overlay }.
 // "Start new session with same tag": a new tab in the agent's space and folder, running
 // the same agent, tagged with the same project. This popup closes at once, so it leaves
-// shared "projects.launch" { space, project, known, at }; my-agents watches for the new
+// shared "projects.launch" { space, project, known, at }; the agents part watches for the new
 // terminal in that space and labels it `herdr.project`.
 
 import { View, div, svg } from "gpui-kit";
