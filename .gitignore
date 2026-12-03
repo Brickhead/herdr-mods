@@ -8,11 +8,9 @@
 !layouts/
 layouts/*
 !layouts/my-layout.json
-!layouts/agent-board.json
 
 !mods/
 mods/*
-!mods/agent-board/
 !mods/agent-menu/
 !mods/editor/
 !mods/my-agents/
