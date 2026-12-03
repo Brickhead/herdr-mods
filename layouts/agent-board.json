@@ -1,8 +1,0 @@
-{
-  "id": "root",
-  "type": "block",
-  "background": "canvas",
-  "content": {
-    "mod": "agent-board"
-  }
-}
