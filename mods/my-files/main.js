@@ -4,8 +4,26 @@
 // The list stays as it was. Remote spaces keep the read-only preview (the editor reads local files only).
 // The search box filters every file under the folder (git ls-files, else a recursive listing).
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, Editor, EditorState, InputState, Input } from "gpui-base";
+import { v_flex, h_flex, Editor, EditorState, InputState, Input, Scrollbar, v_virtual_list } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, shared, setShared, run } from "herdr";
+
+// Git, locally: "git" when it starts, else Git for Windows' own git.exe. Here a stale Scoop shim
+// (shims\git.exe -> an uninstalled scoop\apps\git) comes first on Herdr's PATH and exits 2 with no output.
+const GITS = ["git", "C:/Program Files/Git/cmd/git.exe", "C:/Program Files (x86)/Git/cmd/git.exe"];
+let gitExe = null;
+async function git(args, opts = {}) {
+  if (opts.on) return exec("git", args, opts);
+  if (gitExe) return exec(gitExe, args, opts);
+  let last;
+  for (const exe of GITS) {
+    try {
+      const r = await exec(exe, args, opts);
+      if (r.code !== 2 || r.stdout || r.stderr) { gitExe = exe; return r; }
+      last = r;
+    } catch (e) { last = { code: -1, stdout: "", stderr: String(e) }; }
+  }
+  return last;
+}
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -28,7 +46,7 @@ async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, 
         if (!allowInactive && window()?.active === false) return;
         next.started = Date.now();
         try {
-          next.status = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"], { cwd: root, on });
+          next.status = await git(["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"], { cwd: root, on });
         } catch (error) {
           next.error = error;
         } finally {
@@ -60,12 +78,12 @@ function location() {
 }
 const key = () => JSON.stringify(location());
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
-const PER_FOLDER = 500, TOTAL = 5000, ALL = 50000, HITS = 300;
+const PER_FOLDER = 500, TOTAL = 5000, ALL = 50000, STALE = 30000;
 
 // Every file under root, relative with "/": Git's (tracked + untracked, not ignored), else a listing.
 async function allFiles(root, on) {
-  const git = await exec("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: root, on, timeout: 20000 }).catch(() => null);
-  if (git?.code === 0) return git.stdout.split("\0").filter(Boolean).slice(0, ALL);
+  const ls = await git(["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: root, on, timeout: 20000 }).catch(() => null);
+  if (ls?.code === 0) return ls.stdout.split("\0").filter(Boolean).slice(0, ALL);
   if (!on && window()?.platform === "windows") {
     const r = await exec("powershell", ["-NoProfile", "-Command",
       "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); & { param($p) $r = (Resolve-Path -LiteralPath $p).Path.TrimEnd('\\') + '\\'; Get-ChildItem -LiteralPath $r -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\\\(\\.git|node_modules|bin|obj)\\\\' } | Select-Object -First " + ALL + " | ForEach-Object { $_.FullName.Substring($r.Length).Replace('\\', '/') } } '" + root.replace(/['‘’‚‛]/g, "$&$&") + "'"],
@@ -105,14 +123,15 @@ export default class Files extends View {
   init(_props, cx) {
     this.saved = new Map();
     this.entries = new Map(); this.folders = new Set(); this.pending = new Set(); this.marks = {};
-    this.query = ""; this.all = null; this.allFor = null;
+    this.query = ""; this.lists = new Map(); // cwd -> { all, raw, at }: every file, kept per folder
     this.search = InputState.new({ placeholder: "Search files…" });
+    // Typing more narrows the last matches at once; other edits (backspace) wait 120 ms of quiet.
     this.search.on("change", (_e, cx) => {
-      const q = this.search.value().trim();
-      if (q && !this.query) this.all = null; // a fresh list for each search
-      this.query = q;
-      if (q) this.loadAll(cx);
-      cx.notify();
+      const q = this.search.value().trim(), n = (this.typed = (this.typed ?? 0) + 1);
+      if (!q) { this.query = ""; cx.notify(); return; }
+      this.loadAll(cx);
+      if (this.query && q.toLowerCase().startsWith(this.query.toLowerCase())) { this.query = q; cx.notify(); return; }
+      cx.timer.after(120, cx => { if (this.typed === n) { this.query = q; cx.notify(); } });
     });
     this.refresh(cx);
     cx.timer.every(500, cx => this.refreshIfDue(cx));
@@ -122,7 +141,7 @@ export default class Files extends View {
     const active = window()?.active !== false, context = this.context;
     const refocused = active && this.windowActive === false;
     this.windowActive = active;
-    if (!context) return;
+    if (!context || this.query) return;
     if (refocused && (context.dirtyAt || !context.watch)) context.catchUp = true;
     if (!active || this.loading) return;
     const now = Date.now();
@@ -205,7 +224,7 @@ export default class Files extends View {
           if (!this.current(context)) return;
           await this.loadFolder(path, context);
         }
-        const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on }).catch(() => null);
+        const top = await git(["rev-parse", "--show-toplevel"], { cwd, on }).catch(() => null);
         if (!this.current(context)) return;
         const marks = {};
         let covered = dirtyAtListing;
@@ -258,30 +277,49 @@ export default class Files extends View {
     cx.notify();
   }
 
+  // The folder's file list, loaded in the background (prefetched when the panel shows a folder).
+  list() { return this.context?.cwd ? this.lists.get(this.context.cwd) : null; }
+
   loadAll(cx) {
-    const context = this.context;
-    if (!context?.cwd || this.loadingAll || (this.all && this.allFor === context)) return;
+    const cwd = this.context?.cwd, on = this.context?.on, have = cwd && this.lists.get(cwd);
+    if (!cwd || this.loadingAll || (have && Date.now() - have.at < STALE)) return;
     this.loadingAll = true;
     cx.spawn(async cx => {
       try {
-        const all = await allFiles(context.cwd, context.on);
-        if (this.context === context) { this.all = all; this.allFor = context; }
-      } catch (e) { if (this.context === context) { this.all = []; this.allFor = context; this.error = String(e); } }
-      finally { this.loadingAll = false; cx.notify(); }
+        const files = await allFiles(cwd, on), raw = files.join("\n");
+        if (have?.raw === raw) { have.at = Date.now(); return; } // unchanged: keep it, and the memo
+        // Shortest paths first, lowercased once: filtering keeps this order, so no sort per query.
+        const all = files.map(f => { const low = f.toLowerCase(); return { f, low, name: low.slice(low.lastIndexOf("/") + 1) }; })
+          .sort((a, b) => a.f.length - b.f.length);
+        this.lists.set(cwd, { all, raw, at: Date.now() });
+      } catch (e) {
+        this.lists.set(cwd, { all: have?.all ?? [], raw: have?.raw, at: Date.now(), error: String(e?.message ?? e) });
+        this.error = String(e);
+      } finally { this.loadingAll = false; cx.notify(); }
     });
   }
 
   // Files matching every word of the query (in the path), best first: name hits, then shorter paths.
-  hits() {
-    const words = this.query.toLowerCase().split(/\s+/).filter(Boolean);
-    const out = [];
-    for (const f of this.all ?? []) {
-      const low = f.toLowerCase();
-      if (words.every(w => low.includes(w))) out.push(f);
+  // Memoized per query; a longer query only re-checks the previous query's matches.
+  hits(all) {
+    const q = this.query.toLowerCase();
+    if (this.memo?.q === q && this.memo.all === all) return this.memo.hits;
+    const words = q.split(/\s+/).filter(Boolean), n = words.length;
+    const narrow = this.memo && this.memo.all === all && q.startsWith(this.memo.q) && !this.memo.q.includes(" ");
+    const from = narrow ? this.memo.matched : all;
+    const named = [], pathed = [];
+    for (let i = 0; i < from.length; i++) {
+      const it = from[i];
+      let inPath = true, inName = true;
+      for (let j = 0; j < n; j++) {
+        if (!it.low.includes(words[j])) { inPath = false; break; }
+        if (inName && !it.name.includes(words[j])) inName = false;
+      }
+      if (inPath) (inName ? named : pathed).push(it);
     }
-    const name = f => f.slice(f.lastIndexOf("/") + 1).toLowerCase();
-    const score = f => (words.every(w => name(f).includes(w)) ? 0 : 1);
-    return out.sort((a, b) => score(a) - score(b) || a.length - b.length || a.localeCompare(b)).slice(0, HITS);
+    const matched = named.concat(pathed);
+    this.memo = { q, all, matched, hits: matched.map(it => it.f) };
+    return this.memo.hits;
   }
 
   // A click on a file: an editor pane in the shown tab shows it, beside the list.
@@ -337,23 +375,24 @@ export default class Files extends View {
     return out;
   }
 
-  hitRows(t, hits) {
-    return hits.map(f => {
+  // One result row; drawn inside the virtual list, so no handlers here (the list's on_item_click opens it).
+  hitRow(f, t) {
+    {
       const slash = f.lastIndexOf("/"), name = f.slice(slash + 1), dir = slash > 0 ? f.slice(0, slash) : "";
       const mark = this.marks[`${this.root}/${f}`];
-      return h_flex().id(`hit-${f}`).h(28).flex_none().px(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
+      return h_flex().h(28).flex_none().px(8).gap(7).items_center().rounded(7).cursor_pointer().hover(s => s.bg(t.hover))
         .when(f === this.picked, el => el.bg(t.selected))
-        .on_click((_e, cx) => this.open(f, cx))
         .child(svg("mods/my-files/file.svg").size(14).flex_none().text_color(t.muted))
         .child(div().flex_none().max_w(220).truncate().child(name))
         .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(dir))
         .when(Boolean(mark), el => el.child(div().text_size(11).text_color(mark === "A" ? t.ansi2 : mark === "D" || mark === "U" ? t.ansi1 : t.blocked).child(mark)));
-    });
+    }
   }
 
   render(cx) {
     if (key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
+    if (!this.on && !this.file) this.loadAll(cx); // prefetch; cheap when loaded and fresh
     const t = theme();
     const font = this.code ? settings() : null;
     return v_flex().id("files").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(13)
@@ -367,9 +406,13 @@ export default class Files extends View {
         .when(Boolean(this.query), el => el.child(div().id("files-clear").px(6).h(30).flex().items_center().cursor_pointer().text_color(t.dim).hover(s => s.text_color(t.foreground))
           .on_click((_e, cx) => { this.search.set_value(""); this.query = ""; cx.notify(); }).child("×")))))
       .when(!this.file && Boolean(this.query), el => {
-        const ready = this.all && this.allFor === this.context, hits = ready ? this.hits() : [];
-        return el.child(v_flex().id("files-hits").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.hitRows(t, hits))
-          .when(!hits.length, el => el.child(div().p(8).text_size(12).text_color(t.dim).child(ready ? "No matching files" : "Searching…"))));
+        const list = this.list(), hits = list ? this.hits(list.all) : [];
+        if (!hits.length) return el.child(div().p(14).text_size(12).text_color(t.dim).child(!list ? "Loading file list…" : list.error ? `Can't list files: ${list.error}` : "No matching files"));
+        // Only the rows on screen are built, however many files match.
+        return el.child(div().flex_1().min_h(0).relative()
+          .child(v_virtual_list("files-hits", hits.length, 28, i => hits[i], r => hits.slice(r.start, r.end).map(f => this.hitRow(f, t)))
+            .on_item_click((f, cx) => this.open(f, cx)).absolute().inset_0().px(6).py(4))
+          .child(Scrollbar.vertical("files-hits").absolute().inset_0()));
       })
       .when(!this.file && !this.query, el => el.child(v_flex().id("files-tree").flex_1().min_h(0).overflow_y_scrollbar().p(6).children(this.rows("", 0, [], t))
         .when(Boolean(this.error) || !this.entries.get("")?.length, el => el.child(div().p(8).text_size(12).text_color(t.dim).child(this.error || (this.loading ? "Loading files…" : this.root ? "No files" : "No folder"))))

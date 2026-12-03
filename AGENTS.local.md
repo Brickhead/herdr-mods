@@ -55,5 +55,8 @@
   file opens it in an editor pane in the shown tab (the tab's clean editor switches via shared `"editor.open" {pane}`,
   else `pane.split` right of its terminal), beside the list. A focused mod pane doesn't change the listed folder
   (uses its tab's terminal folder). Search box: whitespace words matched in paths over `git ls-files --cached --others
-  --exclude-standard` (else a recursive listing skipping .git/node_modules/bin/obj), max 300 hits, Esc/x clears.
+  --exclude-standard` (else a recursive listing skipping .git/node_modules/bin/obj), list prefetched per folder (refreshed after 30 s, kept if unchanged), sorted by length and lowercased once; filter memoized, typing more narrows at once, other edits debounce 120 ms; results in a v_virtual_list (no cap; on_item_click opens); folder refresh paused while searching. Esc/x clears.
   Remote spaces keep the shipped read-only preview (the editor reads local files only).
+- Git from mods: stale Scoop shims (`C:\ProgramData\scoop\shims\git.*`, target uninstalled) used to come first on
+  Herdr's PATH, so `exec("git", ...)` exited 2 with no output. Removed 2026-12-03; `git` is now
+  `C:\Program Files\Git\cmd\git.exe`. `my-files` keeps a fallback to that path (`git()` helper) as a safety net.
