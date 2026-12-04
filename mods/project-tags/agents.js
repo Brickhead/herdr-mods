@@ -381,7 +381,8 @@ export default class Agents {
   // A row opens claude-subagents' viewer beside the agent (the pane already showing it, if any).
   claudeList(t, a) {
     const subs = this.claudeSubs[a.address] ?? [];
-    return v_flex().id(`csl-${a.address}`).flex_none().max_h(5 * 26).overflow_y_scrollbar()
+    // An exact height (a scroll area would grow to a max height): one row each, up to 5.
+    return v_flex().id(`csl-${a.address}`).flex_none().h(Math.min(subs.length, 5) * 26).overflow_y_scrollbar()
       .children(subs.map((s) => h_flex().id(`cs-${s.id}`).pl(39).pr(8).h(26).flex_none().gap(7).items_center().rounded(8)
         .text_size(12.5).cursor_pointer().hover((st) => st.bg(t.hover))
         .tooltip(`${s.type ?? "subagent"}${s.model ? ` · ${s.model}` : ""} · ${s.background ? "background" : "foreground"} · ${s.finished ? "done" : "running"} · click to open`)
