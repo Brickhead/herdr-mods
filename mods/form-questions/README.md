@@ -13,7 +13,16 @@ that can write a JSON file can ask through it.
   - an **Other…** field for your own answer
   - a monospace preview under the options when the asker provides one (follows the hovered option)
 - **Submit** (or Enter) when every question has an answer. **Answer in terminal** hands the
-  questions back to the agent's own terminal form. Esc does the same.
+  questions back to the agent's own terminal form.
+- It's a **window, not a modal**: drag it by its header (Herdr remembers where you left it). The
+  terminal behind stays usable, so you can scroll back and read before answering.
+- **Minimize** hides it: a pill with a pulsing **?** appears in the bottom-right corner
+  ("<agent> asks 2 questions"); click it to bring the window back, with what you'd already picked
+  or typed.
+
+**Waiting agents:** the watcher publishes shared `"form-questions.waiting"` `{terminal: count}`.
+[project-tags](../project-tags/README.md) uses it to show the same pulsing **?** instead of the
+working spinner on the agent's row, tab pill and pane header (Claude reports "working" while it waits).
 
 **When it opens:** at once if the asking agent's tab is on screen. Otherwise a toast
 "<agent> asks 2 questions"; clicking it goes to that agent and the dialog opens. One dialog at a time,
@@ -57,7 +66,7 @@ oldest first.
 
 **Falls back to the terminal form** (the hook exits without output) when the terminal isn't
 Herdr's, nothing writes `<id>.seen` within 3 s (Herdr closed, mod not in the layout), you choose
-*Answer in terminal* or Esc, the hook errors, or about 30 minutes pass.
+*Answer in terminal*, the hook errors, or about 30 minutes pass.
 
 While waiting the hook rewrites `<id>.alive` every 2 s. If you interrupt Claude, the hook is killed;
 the mod notices the stale heartbeat within ~10 s, closes the dialog and clears the files.

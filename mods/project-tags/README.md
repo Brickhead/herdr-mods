@@ -39,6 +39,8 @@ need the agents list in the layout, because it works out each agent's project.
   (names in the tooltip). Its right-click menu lists them (running, then up to 3 finished); click one
   to open it in [claude-subagents](../claude-subagents/README.md)' viewer. Needs that mod for the
   menu items.
+- **Waiting on a question** ([form-questions](../form-questions/README.md)): a pulsing **?** replaces
+  the working spinner on the agent's row, tab pill and pane header.
 - **Closing a tab** with the ×, `ctrl-shift-w` or the tab menu asks first.
 - The Editor panel button shows only when the layout has an `editor` block.
 

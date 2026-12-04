@@ -7,7 +7,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, props, run, theme, home, layout, shared, openOverlay } from "herdr";
-import { MARK, projectColor } from "./core.js";
+import { MARK, projectColor, asking, askMark } from "./core.js";
 
 // Project colors (same table in the agents part, the tab bar, the picker). the agents part publishes
 // every agent's project in shared "projects.of" { address: name }; colors in shared "projects".
@@ -93,7 +93,8 @@ export default class Pane {
         .child(div().size(6).rounded(3).bg(projectColor(project, t)))
         .child(div().max_w(160).truncate().child(project))))
       .child(div().flex_1().truncate().text_color(t.dim).child(folder(p.cwd)))
-      .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
+      .when(asking(p.terminal), el => el.child(askMark(t)))
+      .when(st === "working" && !asking(p.terminal), el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
       .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
       .when(st === "done", el => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
       .when(this.hovered, el => el

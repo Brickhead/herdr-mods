@@ -1,5 +1,6 @@
 // Shared by every part of project-tags. Keep it free of mutable state: module scope is shared
 // by all copies (agents list, tab bar, every pane header, popups).
+import { div } from "gpui-kit";
 import { shared } from "herdr";
 
 // Project colors: theme-independent marks, cycled by clicking a project's dot.
@@ -10,4 +11,15 @@ export const PALETTE = Object.keys(MARK);
 export function projectColor(name, t) {
   const c = shared("projects")?.colors?.[name];
   return MARK[c] ?? (typeof c === "string" && c.startsWith("#") ? c : t.dim);
+}
+
+// Terminals waiting on a question in form-questions' window (shared "form-questions.waiting").
+// Claude reports "working" meanwhile; the parts show askMark() in place of the spinner.
+export const asking = (terminal) => Boolean(terminal && shared("form-questions.waiting")?.[terminal]);
+
+// A "?" on a slow pulsing accent glow, as in form-questions' minimized pill.
+export function askMark(t, size = 14) {
+  return div().size(size).flex_none().relative().flex().items_center().justify_center()
+    .child(div().size(size).rounded(size / 2).bg(t.accent).absolute().top(0).left(0).loop("opacity", { from: 0.1, to: 0.55, period: 2200 }))
+    .child(div().text_size(size * 0.75).font_bold().text_color(t.foreground).child("?"));
 }

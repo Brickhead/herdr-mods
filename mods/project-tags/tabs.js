@@ -1,7 +1,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand, checking, readTextFile, appHome } from "herdr";
-import { MARK, projectColor } from "./core.js";
+import { MARK, projectColor, asking, askMark } from "./core.js";
 
 // Ask before closing a tab (the tab bar' ×, its "project-tags.close-tab" key, the right-click menu's Close).
 function confirmCloseTab(id, label) {
@@ -169,7 +169,8 @@ export default class Tabs {
           .child(div().size(5).rounded(3).bg(projectColor(projects[0], t)))
           .child(div().max_w(90).truncate().child(projects[0]))
           .when(projects.length > 1, el => el.child(div().text_color(t.dim).child(`+${projects.length - 1}`)))))
-        .when(c.status === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
+        .when(panes().some((p) => p.tab === c.id && asking(p.terminal)), el => el.child(askMark(t)))
+        .when(c.status === "working" && !panes().some((p) => p.tab === c.id && asking(p.terminal)), el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
         .when(c.status === "blocked" || c.status === "done", el => el.child(div().size(6).rounded(3).bg(t[c.status])))
         .when(c.active, el => el.child(div().id(`close-${c.id}`).text_color(t.dim).on_mouse_down("left", stop).on_click((_e, cx) => { cx.stop_propagation(); confirmCloseTab(c.id, name); }).child(svg("mods/pane/close.svg").size(12))));
     };

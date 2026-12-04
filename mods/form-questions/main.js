@@ -13,11 +13,11 @@
 //   (none)   the watcher: an invisible floating block. A request from the agent whose tab is on
 //            screen opens the dialog; one from elsewhere posts a toast that goes to that agent
 //            (then the dialog opens). One dialog at a time.
-//   { id }   the dialog for one request
+//   { id }   the form for one request: a movable window (drag its header) with a minimize button
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { props, theme, agents, focused, window, settings, openOverlay, closeOverlay, notify, watchFolder, appHome, checking } from "herdr";
+import { props, theme, agents, focused, window, settings, shared, setShared, openOverlay, closeOverlay, notify, watchFolder, appHome, checking } from "herdr";
 import * as fs from "fs/promises";
 
 const dir = () => `${appHome()}/questions`;
@@ -26,19 +26,27 @@ const RECOMMENDED = /\s*\(recommended\)\s*$/i;
 // Requests answered or sent back in this app run: the watcher won't reopen them while the asker
 // cleans up. Module scope is shared by every copy of this mod, which is what's wanted here.
 const ANSWERED = new Set();
+// Minimized requests (shared "form-questions.minimized": [id]): their window is closed and the
+// watcher's corner pill brings them back.
+// Answers entered before minimizing, per request: { pick: [[label]], other: [text] } (module scope:
+// the reopened window is a new copy).
+const DRAFTS = new Map();
+const minimized = () => shared("form-questions.minimized") ?? [];
+const setMinimized = (ids) => setShared("form-questions.minimized", ids);
 
 async function writeAnswer(id, body) {
   ANSWERED.add(id);
   try { await fs.writeFile(`${dir()}/${id}.answer.json`, JSON.stringify(body)); } catch {}
 }
 
-// Dialog size for a request: room for each question's options, the Other field and any preview.
+// Window width and question-area height for a request: room for each question's options, the
+// Other field and any preview (the area scrolls past that).
 function size(req) {
   const qs = req.questions ?? [];
   const previews = qs.some((q) => (q.options ?? []).some((o) => o.preview));
   let h = 70 + 66;
   for (const q of qs) h += 58 + (q.options?.length ?? 0) * 54 + 46 + ((q.options ?? []).some((o) => o.preview) ? 180 : 0);
-  return { width: previews ? 720 : 600, height: Math.max(260, Math.min(840, h)) };
+  return { width: previews ? 720 : 600, body: Math.max(150, Math.min(840, h) - 110) };
 }
 
 function agentName(a) {
@@ -78,6 +86,7 @@ class Watcher {
         } catch {}
       }
       for (const id of [...this.pending.keys()]) if (!ids.has(id)) this.drop(id);
+      this.publish();
     } catch {}
     finally { this.busy = false; }
   }
@@ -93,26 +102,41 @@ class Watcher {
     }
   }
 
+  // Which terminals wait on a question, for other mods (project-tags shows a "?" on the agent):
+  // shared "form-questions.waiting" { terminal: count }.
+  publish() {
+    const waiting = {};
+    for (const [, p] of this.pending) if (p.req.terminal) waiting[p.req.terminal] = (waiting[p.req.terminal] ?? 0) + 1;
+    const key = JSON.stringify(waiting);
+    if (key !== this.published) { this.published = key; setShared("form-questions.waiting", waiting); }
+  }
+
   drop(id) {
     const p = this.pending.get(id);
     if (!p) return;
     if (p.overlay) closeOverlay(p.overlay);
     if (p.toast) { try { closeOverlay(p.toast); } catch {} }
     this.pending.delete(id);
+    if (minimized().includes(id)) setMinimized(minimized().filter((x) => x !== id));
+    this.publish();
   }
 
   // Rule: the dialog opens when the asking agent's tab is on screen; otherwise a toast (once)
   // that goes to the agent, and the dialog opens when its tab shows. Oldest request first.
   show() {
-    const list = [...this.pending.entries()].filter(([id]) => !ANSWERED.has(id)).sort((a, b) => (a[1].req.at ?? 0) - (b[1].req.at ?? 0));
-    for (const [id, p] of this.pending) if (p.overlay && ANSWERED.has(id)) p.overlay = null;
+    const mini = minimized();
+    for (const [id, p] of this.pending) if (p.overlay && (ANSWERED.has(id) || mini.includes(id))) p.overlay = null;
+    const list = [...this.pending.entries()].filter(([id]) => !ANSWERED.has(id) && !mini.includes(id)).sort((a, b) => (a[1].req.at ?? 0) - (b[1].req.at ?? 0));
     if (list.some(([, p]) => p.overlay)) return;
     const tab = focused()?.tab, visible = window()?.visible !== false;
     for (const [id, p] of list) {
       const a = agents().find((x) => x.address === p.req.terminal);
-      if (!a || (visible && a.tab === tab)) {
+      if (!a || p.force || (visible && a.tab === tab)) {
         if (p.toast) { try { closeOverlay(p.toast); } catch {} p.toast = null; }
-        p.overlay = openOverlay({ mod: "form-questions", kind: "dialog", ...size(p.req), props: { id } });
+        // A window, not a modal: it can be dragged by its header (Herdr remembers the spot under
+        // the key) and minimized to the corner pill, and the terminal behind it stays usable.
+        const { width, body } = size(p.req);
+        p.overlay = openOverlay({ mod: "form-questions", kind: "window", key: "form-questions", width, props: { id, body } });
         return;
       }
       if (!p.toast) {
@@ -127,7 +151,34 @@ class Watcher {
     }
   }
 
-  render() { return div(); }
+  // Bring back the oldest minimized request (from the corner pill), whatever tab is shown.
+  restore(cx) {
+    const mini = minimized().filter((id) => this.pending.has(id));
+    const id = mini.sort((a, b) => (this.pending.get(a).req.at ?? 0) - (this.pending.get(b).req.at ?? 0))[0];
+    if (!id) return;
+    this.pending.get(id).force = true;
+    setMinimized(minimized().filter((x) => x !== id));
+    this.show();
+    cx.notify();
+  }
+
+  // Nothing while idle (the floating block then has no size); a pulsing pill while questions wait minimized.
+  render() {
+    const mini = minimized().filter((id) => this.pending.has(id));
+    if (!mini.length) return div();
+    const t = theme(), p = this.pending.get(mini[0]);
+    const a = agents().find((x) => x.address === p.req.terminal);
+    const n = mini.reduce((sum, id) => sum + (this.pending.get(id).req.questions?.length ?? 0), 0);
+    return h_flex().id("fq-pill").h(34).px(12).gap(9).items_center().cursor_pointer().text_size(12.5).text_color(t.foreground)
+      .on_click((_e, cx) => this.restore(cx))
+      .tooltip("Open the questions")
+      // A "?" on a pulsing accent glow.
+      .child(div().size(16).flex_none().relative().flex().items_center().justify_center()
+        .child(div().size(16).rounded(8).bg(t.accent).absolute().top(0).left(0).loop("opacity", { from: 0.1, to: 0.55, period: 2200 }))
+        .child(div().text_size(12).font_bold().text_color(t.foreground).child("?")))
+      .child(div().child(`${mini.length > 1 ? "Agents ask" : `${agentName(a)} asks`} ${n === 1 ? "a question" : `${n} questions`}`))
+      .child(svg("mods/workspace-chrome/chevron-left.svg").size(12).text_color(t.muted));
+  }
 }
 
 // ---- dialog ----
@@ -136,6 +187,8 @@ class Dialog {
   init(pr, cx) {
     this.id = pr.id;
     this.req = null; this.pick = []; this.other = []; this.hover = []; this.done = false;
+    this.body = pr.body ?? 480; // question area height (px)
+    this.folded = false;
     this.handle = cx.focus_handle();
     this.handle.focus();
     if (checking()) return;
@@ -148,6 +201,13 @@ class Dialog {
           s.on("change", (_e, cx) => { if (s.value().trim() && !q.multiSelect) this.pick[i].clear(); cx.notify(); });
           this.other[i] = s;
         });
+        // Back from minimized: what was entered before.
+        const draft = DRAFTS.get(this.id);
+        if (draft) {
+          draft.pick.forEach((labels, i) => { if (this.pick[i]) this.pick[i] = new Set(labels); });
+          draft.other.forEach((text, i) => { if (text) this.other[i]?.set_value(text); });
+          DRAFTS.delete(this.id);
+        }
       } catch (e) { this.error = "This question is gone (answered or cancelled)."; }
       cx.notify();
     });
@@ -183,6 +243,14 @@ class Dialog {
   }
 
   // Closed without an answer (Esc, ×): hand the question back to the terminal.
+  // Minimize: close the window without answering; the watcher's corner pill brings it back.
+  minimize() {
+    this.done = true; // not a cancel
+    DRAFTS.set(this.id, { pick: this.pick.map((set) => [...set]), other: this.other.map((st) => st?.value() ?? "") });
+    setMinimized([...minimized().filter((x) => x !== this.id), this.id]);
+    closeOverlay(props()?.overlay);
+  }
+
   async close() {
     if (!this.done && this.id) { this.done = true; await writeAnswer(this.id, { cancel: true }); }
   }
@@ -227,20 +295,32 @@ class Dialog {
       .when(!solid, (el) => el.border_1().border_color(t.border).text_color(t.muted))
       .when(enabled, (el) => el.cursor_pointer().hover((s) => s.opacity(0.88)).on_click(() => action()))
       .child(label);
-    return v_flex().id("form-questions").track_focus(this.handle).size_full().min_h(0).bg(t.popover).text_color(t.foreground)
-      .on_key_down((e) => { if (e.key === "enter" && ok && !e.modifiers?.shift) this.finish({ answers: this.answers() }); })
-      .child(h_flex().h(52).flex_none().px(18).gap(10).items_center().border_b(1).border_color(t.border)
+    // Presses on controls stop here; the rest of the header drags the window.
+    const keep = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
+    const n = req?.questions?.length ?? 0;
+    const title = a ? `${agentName(a)} asks${this.folded ? ` ${n === 1 ? "a question" : `${n} questions`}` : ""}` : "A question for you";
+    const fold = keep(div().id("fq-fold").size(28).flex_none().flex().items_center().justify_center().rounded(7).cursor_pointer()
+      .text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_click(() => this.minimize())
+      .child(svg(`mods/workspace-chrome/${this.folded ? "chevron-down" : "minus"}.svg`).size(14)))
+      .tooltip(this.folded ? "Show the questions" : "Minimize");
+    return v_flex().id("form-questions").track_focus(this.handle).w_full().bg(t.popover).text_color(t.foreground)
+      .on_key_down((e) => { if (e.key === "enter" && ok && !this.folded && !e.modifiers?.shift) this.finish({ answers: this.answers() }); })
+      .child(h_flex().h(this.folded ? 44 : 52).flex_none().px(14).gap(10).items_center().cursor_move()
+        .when(!this.folded, (el) => el.border_b(1).border_color(t.border))
         .child(svg("mods/workspace-chrome/square-pen.svg").size(16).flex_none().text_color(t.accent))
         .child(v_flex().flex_1().min_w(0)
-          .child(div().text_size(14).font_semibold().truncate().child(a ? `${agentName(a)} asks` : "A question for you"))
-          .when(Boolean(a), (el) => el.child(div().text_size(11).text_color(t.dim).truncate().child(`${a.program?.name ?? ""} · ${a.space_name ?? ""}`)))))
-      .child(v_flex().id("fq-body").flex_1().min_h(0).overflow_y_scrollbar().px(18).py(14).gap(18)
-        .when(Boolean(this.error), (el) => el.child(div().text_size(12.5).text_color(t.dim).child(this.error)))
-        .children((req?.questions ?? []).map((q, i) => this.question(q, i, t))))
-      .child(h_flex().h(58).flex_none().px(18).gap(8).items_center().border_t(1).border_color(t.border)
-        .child(div().flex_1().text_size(11).text_color(t.dim).child(ok ? "Enter to submit" : "Answer every question"))
-        .child(button("fq-terminal", "Answer in terminal", false, Boolean(req), () => this.finish({ cancel: true })))
-        .child(button("fq-submit", "Submit", true, ok, () => this.finish({ answers: this.answers() }))));
+          .child(div().text_size(14).font_semibold().truncate().child(title))
+          .when(Boolean(a) && !this.folded, (el) => el.child(div().text_size(11).text_color(t.dim).truncate().child(`${a.program?.name ?? ""} · ${a.space_name ?? ""} · drag to move`))))
+        .child(fold))
+      .when(!this.folded, (el) => el
+        .child(keep(v_flex().id("fq-body").h(this.body).overflow_y_scrollbar().px(18).py(14).gap(18)
+          .when(Boolean(this.error), (el) => el.child(div().text_size(12.5).text_color(t.dim).child(this.error)))
+          .children((req?.questions ?? []).map((q, i) => this.question(q, i, t)))))
+        .child(keep(h_flex().h(58).flex_none().px(18).gap(8).items_center().border_t(1).border_color(t.border)
+          .child(div().flex_1().text_size(11).text_color(t.dim).child(ok ? "Enter to submit" : "Answer every question"))
+          .child(button("fq-terminal", "Answer in terminal", false, Boolean(req), () => this.finish({ cancel: true })))
+          .child(button("fq-submit", "Submit", true, ok, () => this.finish({ answers: this.answers() }))))));
   }
 }
 
