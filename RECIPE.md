@@ -112,7 +112,7 @@ Left to right:
     row [main tab block with `pane.header: project-tags {part: pane}`, panel column [stack `panel-body`
     [files, changes, editor]]], status]].
   - `link_handlers: ["editor-panel"]`.
-- **Mods** (5; each works on its own in a layout. Several are clones of shipped mods; one mod can
+- **Mods** (6; each works on its own in a layout. Several are clones of shipped mods; one mod can
   fill several blocks: `main.js` picks a part from `props`, like the shipped `win98`):
   - `project-tags`, parts by `props.part`:
     - none: the agents list (null props, so it keeps one localStorage). It computes each agent's
@@ -138,6 +138,10 @@ Left to right:
   - `claude-subagents`: `{file}` = viewer of one subagent's `agent-<id>.jsonl` (live, polls 2 s
     until its `.meta.json` says `finished`); no props = list of every Claude agent's subagents.
     Reads `~/.claude/projects/<project>/<session>/subagents/`.
+  - `form-questions`: invisible floating block (root `floating`, bottom/end) watching
+    `~/.config/herdr-app/questions/`; `{id}` = the question dialog. A Claude Code `PreToolUse` hook on
+    `AskUserQuestion` (`claude/form-questions.ps1`) writes the request and returns the answers via
+    `updatedInput`. Opens at once when the asking agent's tab shows, else a toast with `agent.focus`.
   - `editor-panel`:
     - A pane mod `{file, line?}`, or the panel `{panel: true}`, built on
       `EditorState` / `Editor`. Ctrl+S: keys `"mod:editor-panel": {"ctrl-s": "editor-panel.save"}`.

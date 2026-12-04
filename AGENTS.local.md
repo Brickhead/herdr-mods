@@ -1,6 +1,6 @@
 # Local setup notes
 
-## My mods (5, each usable on its own in a layout)
+## My mods (6, each usable on its own in a layout)
 
 - `project-tags`: agents grouped by project, everywhere. Parts by `props.part`: none = agents list (null props, so
   its localStorage is `data/project-tags/store.json`; `{sortMenu}` = its sort popup), `"tabs"` = tab bar,
@@ -15,6 +15,10 @@
 - `claude-subagents`: read-only viewer `{file}` / list (none) of Claude Code subagents from
   `~/.claude/projects/<proj>/<session>/subagents/agent-<id>.{meta.json,jsonl}` (`finished` missing while running).
   `scan.js` is duplicated in project-tags (badge on agent rows, menu items): keep both identical.
+- `form-questions`: Claude's AskUserQuestion as a Herdr dialog. Hook `~/.claude/hooks/form-questions.ps1`
+  (PreToolUse, matcher AskUserQuestion, timeout 1800, in ~/.claude/settings.json; copy in the mod's `claude/`).
+  File protocol in `questions/`: <id>.json, .alive (heartbeat), .seen, .answer.json. Floating block in my-layout.
+  New hooks need `/hooks` once (or a new session) before they run.
 - Restructured 2026-12-03 from 10 `my-*`-style mods; rollback point: git tag `pre-restructure`.
 
 - Layout `my-layout` (clone of `main`) uses `project-tags` for the agents list, tab bar and pane headers.

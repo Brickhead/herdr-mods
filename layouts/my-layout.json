@@ -202,5 +202,15 @@
   ],
   "link_handlers": [
     "editor-panel"
+  ],
+  "floating": [
+    {
+      "id": "form-questions",
+      "content": {
+        "mod": "form-questions"
+      },
+      "edge": "bottom",
+      "align": "end"
+    }
   ]
 }

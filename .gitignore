@@ -19,6 +19,7 @@ mods/*
 !mods/spaces-rightclick-menu/
 !mods/files-searchable/
 !mods/claude-subagents/
+!mods/form-questions/
 mods/**/jsconfig.json
 mods/**/*.d.ts
 mods/**/node_modules/
