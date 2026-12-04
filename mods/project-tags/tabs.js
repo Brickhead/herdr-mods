@@ -39,6 +39,8 @@ const clean = (s) => (s ?? "").replace(/^[^\p{L}\p{N}\p{Ps}\p{Pi}]+/u, "").repla
 // title, as the agents list does; a name the person gave stays.
 function label(tab, lead) {
   const prog = lead?.program?.name;
+  // A name given to the lead pane (Rename in the agent menu) wins over Herdr's names.
+  if (lead?.name && (!tab.named || tab.name === prog)) return lead.name;
   const base = tab.named ? tab.name : prog ?? "Terminal";
   if (!lead?.program?.agent) return base;
   const live = clean(lead.title);

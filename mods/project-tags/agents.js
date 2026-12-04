@@ -538,7 +538,9 @@ export default class Agents {
     // agent's own title, never an automatic tab number unless two rows would
     // otherwise read the same.
     // Read the pane snapshot once: every host read copies the whole list into JS.
-    const leads = leadPanes(panes());
+    const allPanes = panes();
+    const leads = leadPanes(allPanes);
+    const paneNames = new Map(allPanes.filter((p) => p.name).map((p) => [p.pane, p.name]));
     const tabs = new Map(spaces().flatMap(s => s.tabs).map(tab => [tab.id, tab]));
     const labels = new Map(list.map(a => {
       const tab = tabs.get(a.tab);
@@ -607,7 +609,9 @@ export default class Agents {
       const full = byPriority || byProject || isPinned;
       // The agent's description (its title) is the name; the avatar says the space.
       const desc = more ?? label(a);
-      const name = desc && !/^\d+$/.test(desc) ? desc : a.program?.name || a.space_name || desc;
+      // A name given with Rename (the pane's name) wins.
+      const named = paneNames.get(a.pane);
+      const name = named || (desc && !/^\d+$/.test(desc) ? desc : a.program?.name || a.space_name || desc);
       return h_flex()
         .id(`ag-${a.address}`)
         .px(8)

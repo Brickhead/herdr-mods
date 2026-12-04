@@ -189,6 +189,18 @@ export default class AgentMenu {
     run("tab.new", { space: a.space, ...(cwd ? { folder: cwd } : {}), argv: [...base, "--resume", id, "--fork-session", "-n", name] });
   }
 
+  // Names the agent's pane (pane.rename); the agents list shows that name. Empty: back to automatic.
+  rename() {
+    const a = this.agent();
+    closeOverlay(props()?.overlay);
+    if (!a?.pane) return;
+    const current = panes().find((p) => p.pane === a.pane)?.name ?? "";
+    openOverlay({ mod: "prompt", kind: "dialog", width: 420, height: 210, props: {
+      title: "Rename agent", value: current, hint: "Leave empty for the automatic name.",
+      command: { name: "pane.rename", args: { pane: a.pane } },
+    } });
+  }
+
   changeProject() {
     const terminal = props()?.terminal;
     closeOverlay(props()?.overlay);
@@ -217,6 +229,7 @@ export default class AgentMenu {
     return [
       ["Start new session with same tag", "plus", () => this.newSame()],
       ...(this.session ? [["Fork session", "git-branch", () => this.forkSession()]] : []),
+      ...(this.agent()?.pane ? [["Rename…", "square-pen", () => this.rename()]] : []),
       ["Change project…", "folder", () => this.changeProject()],
       ...this.files.map((f) => [`Open ${f.split(/[\\/]/).pop()}`, "file-text", () => this.openFile(f)]),
       ...(this.session ? [["Copy session ID", "layers", () => this.copySession()]] : []),
