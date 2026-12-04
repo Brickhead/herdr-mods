@@ -129,7 +129,8 @@ export default class Agents {
     // Look at folders again now and then (a repo made or moved).
     cx.timer.every(120000, (cx) => { this.repo = {}; cx.notify(); });
     // Claude Code subagents per agent (badge, tooltip), from the files Claude writes (scan.js).
-    this.claudeSubs = {}; // address -> running subagents [{ description, ... }]
+    this.claudeSubs = {}; // address -> its Claude subagents, newest first [{ description, finished, file, ... }]
+    this.subsOpen = new Set(); // agents whose subagent list is dropped down
     if (!checking()) { this.scanSubs(cx); cx.timer.every(4000, (cx) => this.scanSubs(cx)); }
   }
 
@@ -141,10 +142,10 @@ export default class Agents {
         const sessions = await claudeSessions(), next = {};
         for (const a of agents()) {
           if (a.address.includes("/") || !sessions[a.address]) continue;
-          const running = (await subagents(sessions[a.address])).filter((s) => !s.finished);
-          if (running.length) next[a.address] = running;
+          const subs = await subagents(sessions[a.address]);
+          if (subs.length) next[a.address] = subs;
         }
-        const key = JSON.stringify(Object.entries(next).map(([k, v]) => [k, v.map((s) => s.id)]));
+        const key = JSON.stringify(Object.entries(next).map(([k, v]) => [k, v.map((s) => [s.id, s.finished])]));
         if (key !== this.subsKey) { this.subsKey = key; this.claudeSubs = next; cx.notify(); }
       } catch {}
       finally { this.scanningSubs = false; }
@@ -168,9 +169,7 @@ export default class Agents {
   }
 
   pick(a) {
-    // Room for the subagent items too (running ones plus up to 3 finished; see menu.js).
-    const extra = Math.min(6, (this.claudeSubs[a.address]?.length ?? 0) + 3);
-    openOverlay({ mod: "project-tags", kind: "popup", width: 260, height: 320 + extra * 31, props: { part: "menu", terminal: a.address } });
+    openOverlay({ mod: "project-tags", kind: "popup", width: 260, height: 320, props: { part: "menu", terminal: a.address } });
   }
 
   // the agent menu's "Start new session with same tag" leaves shared "projects.launch":
@@ -378,6 +377,26 @@ export default class Agents {
     });
   }
 
+  // An agent's Claude subagents under its row: newest first, 5 rows tall, scrolls past that.
+  // A row opens claude-subagents' viewer beside the agent (the pane already showing it, if any).
+  claudeList(t, a) {
+    const subs = this.claudeSubs[a.address] ?? [];
+    return v_flex().id(`csl-${a.address}`).flex_none().max_h(5 * 26).overflow_y_scrollbar()
+      .children(subs.map((s) => h_flex().id(`cs-${s.id}`).pl(39).pr(8).h(26).flex_none().gap(7).items_center().rounded(8)
+        .text_size(12.5).cursor_pointer().hover((st) => st.bg(t.hover))
+        .tooltip(`${s.type ?? "subagent"}${s.model ? ` · ${s.model}` : ""} · ${s.background ? "background" : "foreground"} · ${s.finished ? "done" : "running"} · click to open`)
+        .on_click((_e, cx) => { cx.stop_propagation(); this.openSub(a, s.file); })
+        .child(s.finished ? svg("mods/workspace-chrome/circle-check.svg").size(12).flex_none().text_color(t.dim)
+          : svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900))
+        .child(div().flex_1().min_w(0).truncate().text_color(s.finished ? t.muted : t.foreground).child(s.description))));
+  }
+
+  openSub(a, file) {
+    const open = panes().find((p) => p.mod === "claude-subagents" && p.props?.file === file);
+    if (open) return run("pane.focus", { pane: open.pane });
+    run("pane.split", { direction: "right", ...(a.pane ? { pane: a.pane } : {}), mod: "claude-subagents", props: { file } });
+  }
+
   subRow(t, s, shown, compact) {
     const k = s.t;
     const st = kidStatus(k, this.listed);
@@ -483,8 +502,9 @@ export default class Agents {
     const withKids = (a, i) => {
       const subs = collapsed ? [] : this.tree(all, a.address);
       const r = row(a, i, subs);
-      if (this.folded.has(a.address)) return [r];
-      return [r, ...subs.map((s) => this.subRow(t, s, shown, byPriority))];
+      const claude = !collapsed && this.subsOpen.has(a.address) && this.claudeSubs[a.address] ? [this.claudeList(t, a)] : [];
+      if (this.folded.has(a.address)) return [r, ...claude];
+      return [r, ...claude, ...subs.map((s) => this.subRow(t, s, shown, byPriority))];
     };
 
     // The fold chevron; folded, the count too, colored by the most urgent one.
@@ -533,6 +553,7 @@ export default class Agents {
     }
 
     const spaceColors = shared("space.colors") ?? {};
+    const running = (a) => (this.claudeSubs[a.address] ?? []).filter((s) => !s.finished);
     const row = (a, i, subs = []) => {
       // The space's avatar (as the Spaces sidebar draws it) instead of the program icon; under a
       // space header (grouped by space) the program icon, since the header shows the space.
@@ -605,7 +626,7 @@ export default class Agents {
         .on_click(() => run("pane.focus", { pane: a.pane }))
         .on_mouse_down("right", (_e, cx) => { cx.stop_propagation(); this.pick(a); })
         .tooltip(`${sp?.name ?? a.space_name ?? ""} · ${a.program?.name ?? "agent"} · Project: ${projOf.get(a.address) ?? "none"}`
-          + (this.claudeSubs[a.address] ? ` · Subagents running: ${this.claudeSubs[a.address].map((s) => s.description).join(", ")}` : "")
+          + (running(a).length ? ` · Subagents running: ${running(a).map((s) => s.description).join(", ")}` : "")
           + " · right-click for options")
         .when(!byProject && !bySpace && projOf.has(a.address), el => el.child(div().size(6).flex_none().rounded(3)
           .bg(this.colorOf(projOf.get(a.address), t))))
@@ -618,9 +639,20 @@ export default class Agents {
         .child(h_flex().flex_1().min_w(0).gap(5).items_center()
           .child(div().flex_1().min_w(0).truncate().text_color(idle ? t.muted : t.foreground).child(name)))
         .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
-        .when(Boolean(this.claudeSubs[a.address]), el => el.child(h_flex().flex_none().gap(3).items_center().text_size(11).text_color(t.working)
+        // Claude subagents: the icon stays once it has had any; colored with a count while some run,
+        // gray otherwise. Click drops the list down under the row.
+        .when(Boolean(this.claudeSubs[a.address]), el => el.child(h_flex().id(`csubs-${a.address}`).flex_none().h(18).px(3).gap(3).items_center()
+          .rounded(4).text_size(11).cursor_pointer().text_color(running(a).length ? t.working : t.dim)
+          .hover((s) => s.bg(t.hover).text_color(running(a).length ? t.working : t.foreground))
+          .tooltip(this.subsOpen.has(a.address) ? "Hide subagents" : "Show subagents")
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            this.subsOpen.has(a.address) ? this.subsOpen.delete(a.address) : this.subsOpen.add(a.address);
+            cx.notify();
+          })
           .child(svg("mods/workspace-chrome/git-branch.svg").size(11))
-          .child(div().child(String(this.claudeSubs[a.address].length)))))
+          .when(running(a).length > 0, (el) => el.child(div().child(String(running(a).length))))))
         .when(subs.length > 0, el => el.child(fold(a, subs)))
         .when(this.hovered === a.address, el => el.child(pin))
         .when(this.hovered !== a.address && Boolean(when), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - when))))

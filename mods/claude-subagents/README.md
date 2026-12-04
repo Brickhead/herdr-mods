@@ -21,8 +21,8 @@ Open a viewer from another mod:
 run("pane.split", { direction: "right", pane, mod: "claude-subagents", props: { file } });
 ```
 
-[project-tags](../project-tags/README.md) uses it: a running count on the agent's row, and the
-agent's right-click menu lists its subagents.
+[project-tags](../project-tags/README.md) uses it: a branch icon on the agent's row (count while
+subagents run) that drops their list down under the row.
 
 ## Where the data comes from
 

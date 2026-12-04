@@ -9,7 +9,6 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { props, closeOverlay, theme, shared, setShared, agents, panes, spaces, run, openOverlay, knownAgents, notify, exec, appHome, home, checking, readTextFile } from "herdr";
 import * as fs from "fs/promises";
-import { subagents } from "./scan.js";
 
 // Claude's session for a terminal ({id, cwd}): ~/.claude/statusline.ps1 saves each session's
 // status to claude-status/<session_id>.json with the terminal it runs in; newest file wins.
@@ -112,16 +111,8 @@ export default class AgentMenu {
     this.session = null; // Claude session id, if this terminal runs Claude Code
     this.sessionCwd = null; // the folder it was started in (resume finds the session from there)
     this.files = []; // recent files the agent wrote or named, for "Open <file>"
-    this.subs = []; // Claude subagents to list (needs the claude-subagents mod for the viewer)
     if (a && !on && !checking()) cx.spawn(async (cx) => {
       try { const s = await claudeSession(a.address); this.session = s?.id ?? null; this.sessionCwd = s?.cwd ?? null; } catch {}
-      // Its Claude subagents: running ones, then up to 3 finished; opened in claude-subagents' viewer.
-      try {
-        if (this.session && await fs.exists(`${appHome()}/mods/claude-subagents/mod.json`)) {
-          const all = await subagents({ id: this.session, cwd: this.sessionCwd });
-          this.subs = [...all.filter((x) => !x.finished).slice(0, 6), ...all.filter((x) => x.finished).slice(0, 3)];
-        }
-      } catch {}
       try { this.files = this.session ? await transcriptFiles(this.session) : await screenFiles(a.address); } catch {}
       cx.notify();
     });
@@ -198,15 +189,6 @@ export default class AgentMenu {
     run("tab.new", { space: a.space, ...(cwd ? { folder: cwd } : {}), argv: [...base, "--resume", id, "--fork-session", "-n", name] });
   }
 
-  // claude-subagents' viewer for one subagent: the pane showing it, else a split right of the agent.
-  openSub(file) {
-    const a = this.agent();
-    closeOverlay(props()?.overlay);
-    const open = panes().find((p) => p.mod === "claude-subagents" && p.props?.file === file);
-    if (open) return run("pane.focus", { pane: open.pane });
-    run("pane.split", { direction: "right", ...(a?.pane ? { pane: a.pane } : {}), mod: "claude-subagents", props: { file } });
-  }
-
   changeProject() {
     const terminal = props()?.terminal;
     closeOverlay(props()?.overlay);
@@ -237,7 +219,6 @@ export default class AgentMenu {
       ...(this.session ? [["Fork session", "git-branch", () => this.forkSession()]] : []),
       ["Change project…", "folder", () => this.changeProject()],
       ...this.files.map((f) => [`Open ${f.split(/[\\/]/).pop()}`, "file-text", () => this.openFile(f)]),
-      ...this.subs.map((x) => [`${x.finished ? "" : "Running: "}${x.description}`, x.finished ? "circle-check" : "git-branch", () => this.openSub(x.file)]),
       ...(this.session ? [["Copy session ID", "layers", () => this.copySession()]] : []),
       ["Close session", "x", () => this.closeSession()],
     ];

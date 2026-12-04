@@ -79,8 +79,6 @@ Left to right:
   - **Open <file>** (up to 3): the files the agent most recently wrote or named, read from
     the Claude transcript tail. Bare file names resolve to a path the session used or to a
     file in its folder.
-  - **Subagents** (Claude only, with `claude-subagents`): running ones, then up to 3 finished; click
-    opens the viewer beside the agent. The row shows a branch icon and count while any run.
   - **Copy session ID** (Claude only) copies the ID to the clipboard.
   - **Close session** asks first, then closes the pane.
 - **Files panel:**
