@@ -211,6 +211,17 @@
       },
       "edge": "bottom",
       "align": "end"
+    },
+    {
+      "id": "persistent-session",
+      "content": {
+        "mod": "persistent-session",
+        "props": {
+          "part": "restore"
+        }
+      },
+      "edge": "bottom",
+      "align": "start"
     }
   ]
 }

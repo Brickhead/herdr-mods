@@ -54,7 +54,7 @@
     "ctrl-shift-o": "pane.split:right",
     "ctrl-shift-e": "pane.split:down",
     "ctrl-shift-w": "project-tags.close-tab",
-    "ctrl-shift-x": "pane.close",
+    "ctrl-shift-x": "project-tags.close-pane",
     "ctrl-shift-z": "pane.zoom",
     "ctrl-shift-l": "layout.switch",
     "f2": "tab.rename",

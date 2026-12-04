@@ -7,6 +7,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { props, closeOverlay, theme, shared, terminals, hc, notify } from "herdr";
 import { MARK } from "./core.js";
+import { currentSessions, setSessionTag } from "./tagstore.js";
 
 // Same colors as the agents part / the pane part / the tab bar.
 
@@ -22,17 +23,24 @@ export default class ProjectPick {
 
   pick(name, cx) {
     const { terminal, overlay } = props() ?? {};
-    closeOverlay(overlay);
-    if (!terminal) return;
+    if (!terminal) { closeOverlay(overlay); return; }
+    // Label first, then the session's saved tag (tagstore.js), so the agents part's scan never sees the
+    // new tag saved with the old label. Close only after: closing cancels this copy's pending work.
     cx.spawn(async () => {
       try {
         const r = await hc(["label", terminal, `herdr.project=${name ?? ""}`]);
         if (r.code !== 0) notify({ title: "Couldn't set the project", body: r.stderr || r.stdout, level: "error" });
+        else {
+          const s = (await currentSessions().catch(() => ({})))[terminal];
+          if (s) await setSessionTag(s.id, name ?? "").catch(() => {});
+        }
       } catch (e) {
         notify({ title: "Couldn't set the project", body: String(e?.message ?? e), level: "error" });
       }
+      closeOverlay(overlay);
     });
   }
+
 
   render() {
     const t = theme();

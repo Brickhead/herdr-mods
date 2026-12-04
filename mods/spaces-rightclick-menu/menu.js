@@ -7,11 +7,22 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";
 
+// Closing a pane or tab that runs Claude Code: the persistent-session mod's dialog (Close / Archive /
+// Delete). Returns false when nothing there runs Claude. (Same as project-tags' askClose.)
+const isClaude = (p) => Boolean(p?.terminal && p.program?.agent && /claude/i.test(`${p.program?.key} ${p.program?.name}`));
+function askClose(target, label) {
+  const n = panes().filter((p) => (target.pane ? p.pane === target.pane : p.tab === target.tab) && isClaude(p)).length;
+  if (!n) return false;
+  openOverlay({ mod: "persistent-session", kind: "dialog", width: 480, height: 200 + 22 * n, props: { part: "close", ...target, label: label ?? null } });
+  return true;
+}
+
 // Ask before closing a tab (the tab bar' ×, its "project-tags.close-tab" key, the right-click menu's Close).
 function confirmCloseTab(id, label) {
   const space = spaces().find((s) => (s.tabs ?? []).some((t) => t.id === id));
   const tab = space?.tabs.find((t) => t.id === id);
   if (!tab) return;
+  if (askClose({ tab: id }, label ?? tab.name)) return;
   const n = panes().filter((p) => p.tab === id && p.terminal).length;
   const last = (space.tabs ?? []).length === 1;
   const ends = n ? ` and its ${n === 1 ? "terminal" : `${n} terminals`} will end` : " will close";
@@ -132,6 +143,7 @@ export default class Menu {
     closeOverlay(props()?.overlay);
     if (it[1] === "worktree") openOverlay({ mod: "worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
     else if (it[1] === "tab.close") confirmCloseTab(it[2].id);
+    else if (it[1] === "pane.close" && askClose({ pane: it[2].pane })) return;
     else run(it[1], it[2]);
   }
 

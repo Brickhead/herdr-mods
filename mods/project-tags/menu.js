@@ -9,6 +9,7 @@ import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { props, closeOverlay, theme, shared, setShared, agents, panes, spaces, run, openOverlay, knownAgents, notify, exec, appHome, home, checking, readTextFile } from "herdr";
 import * as fs from "fs/promises";
+import { askClose } from "./core.js";
 
 // Claude's session for a terminal ({id, cwd}): ~/.claude/statusline.ps1 saves each session's
 // status to claude-status/<session_id>.json with the terminal it runs in; newest file wins.
@@ -212,6 +213,7 @@ export default class AgentMenu {
     const a = this.agent();
     closeOverlay(props()?.overlay);
     if (!a) return;
+    if (a.pane && askClose({ pane: a.pane })) return;
     const space = spaces().find((s) => s.id === a.space);
     const tab = space?.tabs?.find((t) => t.id === a.tab);
     const alone = panes().filter((p) => p.tab === a.tab).length === 1;

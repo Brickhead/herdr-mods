@@ -12,6 +12,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, exec, hc, checking } from "herdr";
 import { MARK, PALETTE, asking, askMark } from "./core.js";
 import { claudeSessions, subagents } from "./scan.js";
+import { loadTags, saveTags, tagsDirty, renameTag, currentSessions } from "./tagstore.js";
 
 // Project colors (same table in the pane part, the tab bar, the picker).
 const base = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
@@ -140,6 +141,7 @@ export default class Agents {
     cx.spawn(async (cx) => {
       try {
         const sessions = await claudeSessions(), next = {};
+        await this.syncTags();
         for (const a of agents()) {
           if (a.address.includes("/") || !sessions[a.address]) continue;
           const subs = await subagents(sessions[a.address]);
@@ -150,6 +152,41 @@ export default class Agents {
       } catch {}
       finally { this.scanningSubs = false; }
     });
+  }
+
+  // A Claude session keeps its project tag wherever it runs (resumed after a reboot, in another pane).
+  // The tags live in tagstore.js (data/project-tags/sessions.json). The picker and group rename write
+  // them directly; this scan (every 4 s) handles the rest. Per Claude terminal:
+  //   - a session not seen before: it keeps whatever the terminal has (a new session in an old pane)
+  //   - another session than last look (or the first look since Herdr started): put its tag back on
+  //     the terminal, and count it as seen only once the label write succeeded
+  //   - the same session, label changed by something else: remember the new label, unless it's our
+  //     own write still on its way (this.wrote)
+  async syncTags() {
+    let map;
+    try { map = await loadTags(); } catch { return; } // unreadable: try again next round, never start over
+    const sessions = await currentSessions();
+    this.lastSession ??= {};
+    this.wrote ??= {};
+    const labels = new Map(terminals().map((x) => [x.address, x.labels?.["herdr.project"] ?? ""]));
+    let changed = false;
+    for (const a of agents()) {
+      const t = a.address, s = sessions[t];
+      if (t.includes("/") || !s || !labels.has(t) || !/claude/i.test(`${a.program?.key} ${a.program?.name} ${a.app}`)) continue;
+      const label = labels.get(t), want = map[s.id];
+      const w = this.wrote[t];
+      if (w && (label === w.value || Date.now() - w.at > 15000)) delete this.wrote[t];
+      else if (w) continue; // our label write isn't visible yet
+      if (this.lastSession[t] === s.id || want === undefined) {
+        if (want !== label) { map[s.id] = label; changed = true; }
+        this.lastSession[t] = s.id;
+      } else if (want !== label) {
+        let ok = false;
+        try { ok = (await hc(["label", t, `herdr.project=${want}`])).code === 0; } catch {}
+        if (ok) { this.wrote[t] = { value: want, at: Date.now() }; this.lastSession[t] = s.id; }
+      } else this.lastSession[t] = s.id;
+    }
+    if (changed || tagsDirty()) await saveTags();
   }
 
   // ---- projects ----
@@ -227,8 +264,11 @@ export default class Agents {
     if (colors[old]) { nextColors[name] = colors[old]; delete nextColors[old]; }
     setShared("projects", { colors: nextColors, alias: nextAlias });
     const tagged = terminals().filter((x) => x.labels?.["herdr.project"] === old).map((x) => x.address);
-    if (tagged.length && cx) cx.spawn(async () => {
+    // Sessions keep their tag across terminals (tagstore.js): rename it there too, running or not.
+    if (cx) cx.spawn(async () => {
+      // Labels first: a scan in between then sees the new label and records it, never the old one.
       for (const address of tagged) { try { await hc(["label", address, `herdr.project=${name}`]); } catch {} }
+      try { await renameTag(old, name); } catch {}
     });
   }
 
@@ -785,6 +825,7 @@ export default class Agents {
             .items_center()
             .justify_between()
             .child(div().text_size(11.5).font_medium().text_color(t.dim).child("Agents"))
+            .child(h_flex().gap(8).items_center()
             .child(
               div()
                 .id("ag-sort")
@@ -794,7 +835,13 @@ export default class Agents {
                 .on_click(() => openOverlay({ mod: "project-tags", kind: "popup", width: 210, height: 175, props: { sortMenu: true } }))
                 .tooltip(`Sort agents: ${sort.label}`)
                 .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)),
-            ),
+            )
+            // Session archive (the persistent-session mod): archived Claude sessions, searchable.
+            .child(div().id("ag-archive").text_color(t.dim).cursor_pointer()
+              .hover((s) => s.text_color(t.foreground))
+              .on_click(() => run("mod.open", { name: "persistent-session" }))
+              .tooltip("Session archive")
+              .child(svg("mods/workspace-chrome/archive.svg").size(14)))),
         ),
       )
       .when(list.length === 0 && !collapsed, (el) =>

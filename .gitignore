@@ -20,6 +20,7 @@ mods/*
 !mods/files-searchable/
 !mods/claude-subagents/
 !mods/form-questions/
+!mods/persistent-session/
 mods/**/jsconfig.json
 mods/**/*.d.ts
 mods/**/node_modules/

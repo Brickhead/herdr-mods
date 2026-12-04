@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Persistent sessions",
+  "overlay": { "width": 640, "height": 560 },
+  "palette": [
+    { "title": "Session archive", "command": "mod.open", "args": { "name": "persistent-session" }, "words": "claude archived sessions search resume" }
+  ]
+}

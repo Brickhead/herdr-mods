@@ -1,6 +1,6 @@
 # Local setup notes
 
-## My mods (6, each usable on its own in a layout)
+## My mods (7, each usable on its own in a layout)
 
 - `project-tags`: agents grouped by project, everywhere. Parts by `props.part`: none = agents list (null props, so
   its localStorage is `data/project-tags/store.json`; `{sortMenu}` = its sort popup), `"tabs"` = tab bar,
@@ -19,10 +19,20 @@
   (PreToolUse, matcher AskUserQuestion, timeout 1800, in ~/.claude/settings.json; copy in the mod's `claude/`).
   File protocol in `questions/`: <id>.json, .alive (heartbeat), .seen, .answer.json. Floating block in my-layout.
   New hooks need `/hooks` once (or a new session) before they run.
+- `persistent-session`: Claude sessions survive reboots (invisible floating block `{part:"restore"}` in my-layout
+  resumes `claude --resume <id>` in the pane it ran in), close dialog Close / Archive / Delete (`{part:"close", pane|tab}`,
+  opened by `askClose` in project-tags core.js and spaces-rightclick-menu menu.js; Ctrl+Shift+X is now
+  `project-tags.close-pane`), Session archive panel (null props, palette). Archive = `~/.claude/archive/<project>/`,
+  delete = Recycle Bin. SessionStart+SessionEnd hook `~/.claude/hooks/persistent-session-hook.ps1` (copy: the mod's
+  `claude/session-hook.ps1`) writes `persistent-session/live/<terminal>.json` and `ended/<id>.json`. Restore = pane now
+  a plain shell started after Claude was last seen there (`snapshot.json`). See its README.md.
 - Restructured 2026-12-03 from 10 `my-*`-style mods; rollback point: git tag `pre-restructure`.
 
 - Layout `my-layout` (clone of `main`) uses `project-tags` for the agents list, tab bar and pane headers.
   Spaces sidebar is the shipped `spaces`.
+- Claude sessions keep their tag: project-tags (agents) mirrors each Claude session's `herdr.project` in
+  `data/project-tags/sessions.json` ({session_id: project, "" = none}; `tagstore.js`, one cache per mod) and puts it back
+  on whatever terminal the session runs in (resume after reboot, other pane). Picker and group rename write it directly.
 - Agent project = terminal label `herdr.project` (manual), else repo name of its cwd (else folder name),
   through renames in shared `"projects".alias`. Colors in shared `"projects".colors`.
   `project-tags` (agents) computes and publishes `{address: project}` in shared `"projects.of"`; project-tags (tabs)/project-tags (pane) read it.
@@ -51,7 +61,7 @@
   same agent; project-tags (agents) labels the new terminal via shared `"projects.launch"`), "Change project…", "Copy session ID" (Claude only: newest claude-status/*.json whose `terminal` matches, written by ~/.claude/statusline.ps1; Set-Clipboard), "Close session" (confirm, then pane.close).
 - Tab close asks first: project-tags (tabs) × and `ctrl-shift-w` (`project-tags.close-tab`, keys.json) and `spaces-rightclick-menu` (menu)
   (clone of `menu`, used for tab right-click) open the shipped `confirm` dialog, then `tab.close {confirmed:true}`.
-  Pane close (pane header ×, ctrl-shift-x) does not ask.
+  Pane close (pane header ×, ctrl-shift-x) asks only for a Claude pane (persistent-session dialog); a tab with Claude gets that dialog instead of `confirm`.
 - `editor-panel` mod (mine): pane mod `{file, line?}`, editable EditorState, Ctrl+S saves (keys.json `"mod:editor-panel"` → `editor-panel.save`),
   writeTextFile with the loaded text as `expected` (refuses if changed on disk; Reload button). Opened by:
   Ctrl+click on a text-file path (`link.js`, in my-layout `link_handlers`; Herdr skips backslash and bare-name paths, so backslash C: paths never reach it), and project-tags (menu) "Open <file>" (3 most recent files) from

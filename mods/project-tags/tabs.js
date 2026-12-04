@@ -1,13 +1,14 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand, checking, readTextFile, appHome } from "herdr";
-import { MARK, projectColor, asking, askMark } from "./core.js";
+import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, nextCommand, checking, readTextFile, appHome, focused } from "herdr";
+import { MARK, projectColor, asking, askMark, askClose } from "./core.js";
 
 // Ask before closing a tab (the tab bar' ×, its "project-tags.close-tab" key, the right-click menu's Close).
 function confirmCloseTab(id, label) {
   const space = spaces().find((s) => (s.tabs ?? []).some((t) => t.id === id));
   const tab = space?.tabs.find((t) => t.id === id);
   if (!tab) return;
+  if (askClose({ tab: id }, label ?? tab.name)) return;
   const n = panes().filter((p) => p.tab === id && p.terminal).length;
   const last = (space.tabs ?? []).length === 1;
   const ends = n ? ` and its ${n === 1 ? "terminal" : `${n} terminals`} will end` : " will close";
@@ -52,10 +53,16 @@ function label(tab, lead) {
 
 export default class Tabs {
   init(_props, cx) {
-    // keys.json: "ctrl-shift-w": "project-tags.close-tab" (asks first, unlike tab.close)
+    // keys.json: "ctrl-shift-w": "project-tags.close-tab" (asks first, unlike tab.close),
+    // "ctrl-shift-x": "project-tags.close-pane" (asks only for a Claude pane)
     cx.spawn(async () => {
       for (;;) {
         const c = await nextCommand();
+        if (c === "close-pane") {
+          const f = focused();
+          if (f?.pane && !askClose({ pane: f.pane })) run("pane.close", { pane: f.pane });
+          continue;
+        }
         if (c !== "close-tab") continue;
         const tab = spaces().find((s) => s.active)?.tabs?.find((t) => t.active);
         if (tab) confirmCloseTab(tab.id, label(tab, panes().find((p) => p.tab === tab.id && p.program?.agent) ?? panes().find((p) => p.tab === tab.id)));

@@ -7,7 +7,7 @@
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { panes, props, run, theme, home, layout, shared, openOverlay } from "herdr";
-import { MARK, projectColor, asking, askMark } from "./core.js";
+import { MARK, projectColor, asking, askMark, askClose } from "./core.js";
 
 // Project colors (same table in the agents part, the tab bar, the picker). the agents part publishes
 // every agent's project in shared "projects.of" { address: name }; colors in shared "projects".
@@ -56,6 +56,8 @@ export default class Pane {
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_click((_e, cx) => {
         cx.stop_propagation();
+        // A Claude pane asks Close / Archive / Delete (persistent-session).
+        if (command === "pane.close" && askClose({ pane: args.pane })) return;
         run(command, args);
       })
       .child(svg(`mods/project-tags/${icon}.svg`).size(14));
