@@ -39,6 +39,11 @@ need the agents list in the layout, because it works out each agent's project.
   while some run (names in the tooltip), gray otherwise. Click it to drop a list down under the row
   (newest first, 5 rows, scrolls); click one to open it in
   [claude-subagents](../claude-subagents/README.md)' viewer.
+- **Prompt-cache timer:** minutes until a Claude session's prompt cache expires, then a clock icon,
+  left of the row's age (the clocks line up). Five soft colors by how much of the TTL is left, green
+  to red; just a dim clock once expired (the next message re-reads the whole context at full price).
+  The tooltip has the expiry time and the tokens involved. From Claude Code's `prompt_cache` in the
+  status line, else the transcript's last reply time and TTL (`cache.js`).
 - **Waiting on a question** ([form-questions](../form-questions/README.md)): a pulsing **?** replaces
   the working spinner on the agent's row, tab pill and pane header.
 - **Closing a tab** with the ×, `ctrl-shift-w` or the tab menu asks first.
@@ -66,12 +71,13 @@ need the agents list in the layout, because it works out each agent's project.
 - `main.js` picks the part.
 - `agents.js`, `tabs.js`, `pane.js`, `picker.js`, `menu.js` are the parts (plain classes, not `View`s).
 - `scan.js` reads Claude's subagent files (identical copy of claude-subagents' `scan.js`).
+- `cache.js` works out each session's prompt-cache expiry; `tagstore.js` keeps project tags per session.
 - `core.js` holds the shared colors. Keep it free of mutable state: module scope is shared by every copy.
 - `*.svg` icons.
 
 ## Needs
 
-- **Fork session, Copy session ID, subagents:** a Claude Code `statusLine` script that writes
+- **Fork session, Copy session ID, subagents, cache timer:** a Claude Code `statusLine` script that writes
   `~/.config/herdr-app/claude-status/<session_id>.json` with `{updated, terminal, session_id, cwd}`.
   Without it these items are hidden.
 - **Open recent files:** reads the Claude Code transcript (`~/.claude/projects/…`), so Claude only.

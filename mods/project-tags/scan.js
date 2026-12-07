@@ -14,7 +14,8 @@ import { home, appHome } from "herdr";
 const projectOf = new Map();
 const startOf = new Map();
 
-// terminal address -> { id, cwd } for every terminal with a Claude status file.
+// terminal address -> { id, cwd, updated, cache, transcript } for every terminal with a Claude status file
+// (cache = Claude Code's prompt_cache: { ttl, expires_at (s), warm, recache_tokens_if_cold, ... } or null).
 export async function claudeSessions() {
   const dir = `${appHome()}/claude-status`, best = {};
   let names = [];
@@ -25,7 +26,7 @@ export async function claudeSessions() {
       const j = JSON.parse(await fs.readFile(`${dir}/${name}`, "utf8"));
       if (!j.terminal || !j.session_id) continue;
       const b = best[j.terminal];
-      if (!b || (j.updated ?? 0) > b.updated) best[j.terminal] = { id: j.session_id, cwd: j.cwd ?? null, updated: j.updated ?? 0 };
+      if (!b || (j.updated ?? 0) > b.updated) best[j.terminal] = { id: j.session_id, cwd: j.cwd ?? null, updated: j.updated ?? 0, cache: j.raw?.prompt_cache ?? null, transcript: j.raw?.transcript_path ?? null };
     } catch {}
   }
   return best;

@@ -12,6 +12,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { agents, terminals, panes, focused, spaces, run, theme, shared, setShared, setAgentOrder, openOverlay, closeOverlay, props, window, layout, exec, hc, checking } from "herdr";
 import { MARK, PALETTE, asking, askMark } from "./core.js";
 import { claudeSessions, subagents } from "./scan.js";
+import { cacheInfo } from "./cache.js";
 import { loadTags, saveTags, tagsDirty, renameTag, currentSessions } from "./tagstore.js";
 
 // Project colors (same table in the pane part, the tab bar, the picker).
@@ -149,6 +150,15 @@ export default class Agents {
         }
         const key = JSON.stringify(Object.entries(next).map(([k, v]) => [k, v.map((s) => [s.id, s.finished])]));
         if (key !== this.subsKey) { this.subsKey = key; this.claudeSubs = next; cx.notify(); }
+        // Prompt-cache expiry per Claude agent (cache.js), for the timer left of the age on its row.
+        const caches = {};
+        for (const a of agents()) {
+          if (a.address.includes("/") || !sessions[a.address]) continue;
+          const c = await cacheInfo(sessions[a.address]);
+          if (c) caches[a.address] = c;
+        }
+        const cacheKey = JSON.stringify(caches);
+        if (cacheKey !== this.cacheKey) { this.cacheKey = cacheKey; this.caches = caches; cx.notify(); }
       } catch {}
       finally { this.scanningSubs = false; }
     });
@@ -187,6 +197,26 @@ export default class Agents {
       } else this.lastSession[t] = s.id;
     }
     if (changed || tagsDirty()) await saveTags();
+  }
+
+  // Prompt-cache timer: minutes until the session's cache expires, then the clock icon (so the icons line
+  // up). Five colors by how much of the TTL is left, green to red, kept soft; just a dim icon once it has
+  // expired (a message then re-reads the whole context at full price).
+  cacheTimer(t, a, now) {
+    const c = this.caches[a.address], left = c.expires - now;
+    const warm = left > 0, mins = Math.ceil(left / 60000);
+    const clock = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+    const k = (n) => (n >= 1000 ? `${Math.round(n / 1000)}K` : String(n));
+    const ttl = c.ttl === "5m" ? 300000 : 3600000, share = Math.max(0, Math.min(1, left / ttl));
+    const STEPS = ["#d9534f", "#e3814f", "#d9b33a", "#9cc24a", "#3fae6a"]; // red, orange, yellow, light green, green
+    const color = warm ? STEPS[Math.min(4, Math.floor(share * 5))] : t.dim;
+    return h_flex().id(`cache-${a.address}`).flex_none().gap(3).items_center().justify_end().text_size(11)
+      .text_color(color).opacity(warm ? 0.75 : 0.45)
+      .tooltip(warm
+        ? `Prompt cache (${c.ttl ?? "?"}) expires at ${clock(c.expires)}${c.recache ? ` · until then a message re-reads ${k(c.recache)} tokens from cache` : ""}`
+        : `Prompt cache expired at ${clock(c.expires)}${c.recache ? ` · a message now re-reads ${k(c.recache)} tokens at full price` : ""}`)
+      .when(warm, (el) => el.child(div().child(mins >= 60 ? "1h" : `${mins}m`)))
+      .child(svg("mods/workspace-chrome/clock.svg").size(10));
   }
 
   // ---- projects ----
@@ -699,8 +729,11 @@ export default class Agents {
           .child(svg("mods/workspace-chrome/git-branch.svg").size(11))
           .when(running(a).length > 0, (el) => el.child(div().child(String(running(a).length))))))
         .when(subs.length > 0, el => el.child(fold(a, subs)))
-        .when(this.hovered === a.address, el => el.child(pin))
-        .when(this.hovered !== a.address && Boolean(when), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - when))))
+        .when(Boolean(this.caches?.[a.address]), el => el.child(this.cacheTimer(t, a, now)))
+        // The age (or the pin, on hover) in a fixed-width slot, so the cache clocks to its left line up.
+        .child(h_flex().w(24).flex_none().justify_end()
+          .when(this.hovered === a.address, el => el.child(pin))
+          .when(this.hovered !== a.address && Boolean(when), el => el.child(div().text_size(11).text_color(t.dim).child(duration(now - when)))))
         .child(this.status(t, a, byPriority && !isPinned));
     };
 
