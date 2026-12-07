@@ -44,6 +44,9 @@
 
 ## Claude Code status → Herdr
 
+- Repo copies + installer: `claude/statusline.ps1`, `claude/install.ps1` (copies the status line and both hook
+  scripts to ~/.claude, registers them in settings.json; idempotent). Edit the repo copy, then rerun the installer.
+
 - Claude Code's `statusLine` (in `~/.claude/settings.json`) runs `~/.claude/statusline.ps1` with Windows
   PowerShell 5.1 (`powershell`, not `pwsh`). Keep that script ASCII-only: 5.1 reads BOM-less files as ANSI,
   so literal `│`/`⎇` break parsing; build them with `[char]0x2502` etc.

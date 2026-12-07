@@ -31,3 +31,18 @@ Tell your agent in Herdr:
 
 Or copy `layouts/my-layout.json` and the `mods/` folders into `~/.config/herdr-app/`, merge `keys.json`,
 and switch with `ctrl-shift-l`.
+
+### Claude Code part (Windows, PowerShell 7)
+
+Several mods read what Claude Code writes: which session runs in which terminal (project tags, subagents,
+resume after reboot) and questions for the dialog. That needs a status line script and two hooks in
+`~/.claude`. Copy the `claude/` folder too, then run:
+
+```powershell
+pwsh -NoProfile -File ~/.config/herdr-app/claude/install.ps1
+```
+
+It copies [statusline.ps1](claude/statusline.ps1) and the hook scripts to `~/.claude`, and registers
+them in `~/.claude/settings.json` (backed up first). A status line of your own is kept unless you add
+`-Force`. Running it again updates the scripts and adds only what's missing. Start new Claude sessions
+afterwards; Claude Code loads new hooks only then.

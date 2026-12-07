@@ -12,6 +12,7 @@
 layouts/*
 !layouts/my-layout.json
 
+!claude/
 !mods/
 mods/*
 !mods/editor-panel/
