@@ -13,6 +13,8 @@ a Files panel with fast search, and a small built-in editor for files agents men
 | [claude-subagents](mods/claude-subagents/README.md) | See what Claude Code's subagents are doing: a live, read-only viewer and a list |
 | [form-questions](mods/form-questions/README.md) | Agents' questions as a clickable dialog instead of the terminal form (Claude Code hook included) |
 | [spaces-rightclick-menu](mods/spaces-rightclick-menu/README.md) | Spaces sidebar whose menu adds New tab and asks before closing |
+| [persistent-session](mods/persistent-session/README.md) | Claude sessions come back after a reboot; closing one asks Close / Archive / Delete; searchable session archive |
+| [session-cache-refresh](mods/session-cache-refresh/README.md) | Keeps chosen Claude sessions' prompt cache warm in your work hours; snooze agents with a reminder |
 
 Each works on its own in a layout.
 

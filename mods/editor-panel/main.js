@@ -158,7 +158,14 @@ export default class EditorPane extends View {
             .child(div().when(this.dirty, (el) => el.text_color(t.blocked)).child(this.dirty ? "●" : ""))
             .child(div().truncate().text_color(t.dim).child(String(this.file ?? "")))))
         .child(btn("ed-reload", "Reload", (cx) => this.load(cx)))
-        .child(btn("ed-save", this.saving ? "Saving…" : "Save", (cx) => this.save(cx), this.dirty && !this.saving)))
+        .child(btn("ed-save", this.saving ? "Saving…" : "Save", (cx) => this.save(cx), this.dirty && !this.saving))
+        // Panel only: hides the side panel, like the tab bar's Editor toggle. The editor stays open behind
+        // it (unsaved changes too). An editor pane has the pane header's × instead.
+        .when(this.panel, (el) => el.child(div().id("ed-close").p(4).rounded(5).text_color(t.dim).cursor_pointer()
+          .hover((s) => s.bg(t.hover).text_color(t.foreground))
+          .tooltip("Close the editor panel")
+          .on_click(() => run("layout.hide", { id: "panel" }))
+          .child(svg("mods/workspace-chrome/x.svg").size(13)))))
       .child(this.error
         ? div().p(16).text_size(12.5).text_color(t.muted).child(this.error)
         : !this.file

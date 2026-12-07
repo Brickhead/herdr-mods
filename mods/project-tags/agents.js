@@ -108,6 +108,59 @@ function icon(p, size, color) {
   return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
 }
 
+// Kept-warm icon: the clock itself, slowly changing color in blue, purple and pink. A purple clock sits
+// underneath; blue and pink copies sweep over it from different sides (each copy in a box that grows
+// from one edge and shrinks back), on 6-9 s cycles that drift apart, so one color phases into the next.
+// Cloudy edges: each sweep is three see-through layers reaching different distances, so the color is
+// strongest where they overlap and thins out toward its leading edge; each color also breathes slowly.
+// Native loops only (no timers).
+function warmClock(id) {
+  const icon = (color) => svg("mods/workspace-chrome/clock.svg").size(10).flex_none().text_color(color);
+  const sweep = (color, side, period, breathe) => {
+    const layer = (reach, alpha) => {
+      const box = div().absolute().overflow_hidden().flex().opacity(alpha);
+      const el = side === "left" ? box.left(0).top(0).h(10).justify_start()
+        : side === "right" ? box.right(0).top(0).h(10).justify_end()
+        : side === "top" ? box.left(0).top(0).w(10).flex_col().justify_start()
+        : box.left(0).bottom(0).w(10).flex_col().justify_end();
+      return el.loop(side === "left" || side === "right" ? "width" : "height", { from: 0, to: reach, period }).child(icon(color));
+    };
+    return div().absolute().left(0).top(0).size(10).loop("opacity", { from: 0.55, to: 1, period: breathe })
+      .child(layer(10, 0.35)).child(layer(8, 0.4)).child(layer(6, 0.5));
+  };
+  return div().id(`warm-${id}`).relative().size(10).flex_none()
+    .child(div().absolute().left(0).top(0).child(icon("#8b6cff")))
+    .child(sweep("#4d8dff", "left", 6800, 5300))
+    .child(sweep("#ff5fa2", "bottom", 8300, 6100))
+    .child(sweep("#6fb6ff", "right", 9400, 7300))
+    .child(sweep("#c46bff", "top", 7600, 5900));
+}
+
+// Refresh glow, for GLOW_MS after a keep-warm ping: one slow swell (in for a second, out for a second)
+// of a faint wash behind the row, and a faint pop behind the row's cache clock (refreshHalo), so it's
+// clear the clock is what was refreshed. Each loop's period equals GLOW_MS: exactly one there-and-back.
+// The wash is absolute and first among the row's children, so it sits behind the row's content.
+const GLOW_MS = 2000;
+function refreshGlow(id) {
+  const swell = (el, to) => el.absolute().top(0).left(0).right(0).bottom(0).rounded(8).loop("opacity", { from: 0, to, period: GLOW_MS });
+  return div().id(`glow-${id}`).absolute().top(0).left(0).right(0).bottom(0)
+    .child(swell(div().bg("#8b6cff26"), 1))
+    .child(swell(div().bg("#4d8dff1a"), 1))
+    .child(swell(div().border_1().border_color("#8b6cff4d"), 1));
+}
+
+// The clock's pop while the row glows: one faint disc behind the 10 px clock, swelling once.
+function refreshHalo(id, icon) {
+  return div().id(`halo-${id}`).relative().size(10).flex_none()
+    .child(div().absolute().size(16).rounded(8).left(-3).top(-3).bg("#8b6cff40").loop("opacity", { from: 0, to: 1, period: GLOW_MS }))
+    .child(div().absolute().left(0).top(0).child(icon));
+}
+
+const snoozeLeft = (ms) => {
+  const m = Math.max(1, Math.ceil(ms / 60000));
+  return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}` : `${m}m`;
+};
+
 export default class Agents {
   init(_props, cx) {
     if (props()?.sortMenu) return;
@@ -134,6 +187,16 @@ export default class Agents {
     this.claudeSubs = {}; // address -> its Claude subagents, newest first [{ description, finished, file, ... }]
     this.subsOpen = new Set(); // agents whose subagent list is dropped down
     if (!checking()) { this.scanSubs(cx); cx.timer.every(4000, (cx) => this.scanSubs(cx)); }
+    // Refresh glow: while a row glows (session-cache-refresh just pinged it), redraw once a second so the
+    // glow ends on time; otherwise nothing.
+    cx.timer.every(1000, (cx) => {
+      const at = Object.values(shared("session-cache-refresh.pinged") ?? {});
+      const glowing = at.some((t) => Date.now() - t < GLOW_MS);
+      if (glowing || this.wasGlowing) cx.notify();
+      this.wasGlowing = glowing;
+    });
+    // Prompt-cache expiry for the row timers (paused while the window is hidden).
+    if (!checking()) { this.scanCaches(cx); cx.timer.every(15000, (cx) => this.scanCaches(cx)); }
   }
 
   scanSubs(cx) {
@@ -150,17 +213,28 @@ export default class Agents {
         }
         const key = JSON.stringify(Object.entries(next).map(([k, v]) => [k, v.map((s) => [s.id, s.finished])]));
         if (key !== this.subsKey) { this.subsKey = key; this.claudeSubs = next; cx.notify(); }
-        // Prompt-cache expiry per Claude agent (cache.js), for the timer left of the age on its row.
-        const caches = {};
+      } catch {}
+      finally { this.scanningSubs = false; }
+    });
+  }
+
+  // Prompt-cache expiry per Claude agent (cache.js), for the timer left of the age on its row.
+  // (session-cache-refresh works out its own; the two only share its "session-cache-refresh" state.)
+  scanCaches(cx) {
+    if (this.scanningCaches || window()?.visible === false) return;
+    this.scanningCaches = true;
+    cx.spawn(async (cx) => {
+      try {
+        const sessions = await claudeSessions(), caches = {};
         for (const a of agents()) {
           if (a.address.includes("/") || !sessions[a.address]) continue;
           const c = await cacheInfo(sessions[a.address]);
-          if (c) caches[a.address] = c;
+          if (c) caches[a.address] = { ...c, session: sessions[a.address].id, transcript: sessions[a.address].transcript ?? null };
         }
         const cacheKey = JSON.stringify(caches);
         if (cacheKey !== this.cacheKey) { this.cacheKey = cacheKey; this.caches = caches; cx.notify(); }
       } catch {}
-      finally { this.scanningSubs = false; }
+      finally { this.scanningCaches = false; }
     });
   }
 
@@ -202,21 +276,46 @@ export default class Agents {
   // Prompt-cache timer: minutes until the session's cache expires, then the clock icon (so the icons line
   // up). Five colors by how much of the TTL is left, green to red, kept soft; just a dim icon once it has
   // expired (a message then re-reads the whole context at full price).
-  cacheTimer(t, a, now) {
+  // Kept warm (session-cache-refresh pings it before it expires): the clock waves through colors instead of
+  // showing the minutes (a still purple clock while Herdr isn't the active window).
+  // Left-click: keep warm on/off. Right-click: session-cache-refresh's menu (keep warm, work hours, ping).
+  cacheTimer(t, a, now, name) {
     const c = this.caches[a.address], left = c.expires - now;
     const warm = left > 0, mins = Math.ceil(left / 60000);
+    const kept = Boolean(c.session && shared("session-cache-refresh")?.warm?.[c.session]);
+    const pingedAt = (shared("session-cache-refresh.pinged") ?? {})[a.address];
+    const glowing = Boolean(pingedAt && now - pingedAt < GLOW_MS); // just refreshed: the clock gets a halo
     const clock = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
     const k = (n) => (n >= 1000 ? `${Math.round(n / 1000)}K` : String(n));
     const ttl = c.ttl === "5m" ? 300000 : 3600000, share = Math.max(0, Math.min(1, left / ttl));
     const STEPS = ["#d9534f", "#e3814f", "#d9b33a", "#9cc24a", "#3fae6a"]; // red, orange, yellow, light green, green
     const color = warm ? STEPS[Math.min(4, Math.floor(share * 5))] : t.dim;
-    return h_flex().id(`cache-${a.address}`).flex_none().gap(3).items_center().justify_end().text_size(11)
-      .text_color(color).opacity(warm ? 0.75 : 0.45)
-      .tooltip(warm
-        ? `Prompt cache (${c.ttl ?? "?"}) expires at ${clock(c.expires)}${c.recache ? ` · until then a message re-reads ${k(c.recache)} tokens from cache` : ""}`
-        : `Prompt cache expired at ${clock(c.expires)}${c.recache ? ` · a message now re-reads ${k(c.recache)} tokens at full price` : ""}`)
-      .when(warm, (el) => el.child(div().child(mins >= 60 ? "1h" : `${mins}m`)))
-      .child(svg("mods/workspace-chrome/clock.svg").size(10));
+    const tip = (warm
+      ? `Prompt cache (${c.ttl ?? "?"}) expires at ${clock(c.expires)}${c.recache ? ` · until then a message re-reads ${k(c.recache)} tokens from cache` : ""}`
+      : `Prompt cache expired at ${clock(c.expires)}${c.recache ? ` · a message now re-reads ${k(c.recache)} tokens at full price` : ""}`)
+      + (kept ? (warm ? " · kept warm in work hours" : " · kept warm (expired: not revived)") : "")
+      + " · click: keep warm on/off · right-click: keep warm & work hours";
+    return h_flex().id(`cache-${a.address}`).flex_none().gap(3).items_center().justify_end().text_size(11).cursor_pointer()
+      .text_color(color).opacity(kept && warm ? 0.9 : warm ? 0.75 : 0.45)
+      .tooltip(tip)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        if (!c.session) return;
+        const st = shared("session-cache-refresh") ?? {}, w = { ...(st.warm ?? {}) };
+        if (w[c.session]) delete w[c.session]; else w[c.session] = true;
+        setShared("session-cache-refresh", { ...st, warm: w });
+      })
+      .on_mouse_down("right", (_e, cx) => {
+        cx.stop_propagation();
+        openOverlay({ mod: "session-cache-refresh", kind: "popup", width: 320, height: 330, props: { part: "menu", terminal: a.address, session: c.session ?? null, label: name } });
+      })
+      .when(warm && !kept, (el) => el.child(div().child(mins >= 60 ? "1h" : `${mins}m`)))
+      // Animated only while Herdr is the active window: otherwise a still purple clock (no redraws while
+      // you work elsewhere). window() is live data, so this re-renders when focus changes.
+      .child(((icon) => (glowing ? refreshHalo(a.address, icon) : icon))(kept && warm
+        ? (window()?.active !== false ? warmClock(a.address) : svg("mods/workspace-chrome/clock.svg").size(10).text_color("#8b6cff"))
+        : svg("mods/workspace-chrome/clock.svg").size(10)));
   }
 
   // ---- projects ----
@@ -236,7 +335,7 @@ export default class Agents {
   }
 
   pick(a) {
-    openOverlay({ mod: "project-tags", kind: "popup", width: 260, height: 320, props: { part: "menu", terminal: a.address } });
+    openOverlay({ mod: "project-tags", kind: "popup", width: 260, height: 350, props: { part: "menu", terminal: a.address } });
   }
 
   // the agent menu's "Start new session with same tag" leaves shared "projects.launch":
@@ -682,8 +781,15 @@ export default class Agents {
       // A name given with Rename (the pane's name) wins.
       const named = paneNames.get(a.pane);
       const name = named || (desc && !/^\d+$/.test(desc) ? desc : a.program?.name || a.space_name || desc);
+      // Snoozed (session-cache-refresh): a dim yellow row with its countdown, kept in place.
+      const snoozed = shared("session-cache-refresh")?.snooze?.[a.address] ?? null;
+      // Just refreshed (session-cache-refresh pinged it to keep its cache warm): the row glows for a few seconds.
+      const pingedAt = (shared("session-cache-refresh.pinged") ?? {})[a.address];
+      const glowing = Boolean(pingedAt && now - pingedAt < GLOW_MS);
       return h_flex()
         .id(`ag-${a.address}`)
+        .when(Boolean(snoozed) && !a.focused, (el) => el.bg("#d9b33a14"))
+        .when(glowing, (el) => el.relative().child(refreshGlow(a.address)))
         .px(8)
         .h(30)
         .flex_none()
@@ -729,7 +835,10 @@ export default class Agents {
           .child(svg("mods/workspace-chrome/git-branch.svg").size(11))
           .when(running(a).length > 0, (el) => el.child(div().child(String(running(a).length))))))
         .when(subs.length > 0, el => el.child(fold(a, subs)))
-        .when(Boolean(this.caches?.[a.address]), el => el.child(this.cacheTimer(t, a, now)))
+        .when(Boolean(snoozed), el => el.child(div().flex_none().text_size(11).text_color("#d9b33a").opacity(0.85)
+          .tooltip(`Snoozed until ${new Date(snoozed.due).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · right-click the agent to change`)
+          .child(`zz ${snoozeLeft(snoozed.due - now)}`)))
+        .when(Boolean(this.caches?.[a.address]), el => el.child(this.cacheTimer(t, a, now, name)))
         // The age (or the pin, on hover) in a fixed-width slot, so the cache clocks to its left line up.
         .child(h_flex().w(24).flex_none().justify_end()
           .when(this.hovered === a.address, el => el.child(pin))

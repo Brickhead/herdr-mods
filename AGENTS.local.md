@@ -26,6 +26,14 @@
   delete = Recycle Bin. SessionStart+SessionEnd hook `~/.claude/hooks/persistent-session-hook.ps1` (copy: the mod's
   `claude/session-hook.ps1`) writes `persistent-session/live/<terminal>.json` and `ended/<id>.json`. Restore = pane now
   a plain shell started after Claude was last seen there (`snapshot.json`). See its README.md.
+- `session-cache-refresh` (was "nudger"): keep-warm pings + snooze. Invisible runner block in my-layout
+  (`{part:"runner"}`); popups `{part:"menu"}` (keep warm, work hours, ping) and `{part:"snooze"}`; palette entries.
+  State in shared `"session-cache-refresh"` {warm:{session:true}, snooze:{terminal:{due,label}}, config};
+  `.pinged` {terminal:ms} (project-tags glows the row), `.runner` heartbeat. Expiry from claude-status (expiry.js).
+  Draft vs Claude's dim suggestion: `box.ps1` reads the box with styling via `hc attach --observe`. Sends without
+  `--if idle` (core says "done" after a turn); pre-sets `herdr.seen`=turn+1 so the ping's reply is silent.
+  project-tags rows: cache clock (left-click keep warm, right-click menu, waving colors while kept warm),
+  Snooze… in the agent menu, yellow snoozed rows, 2 s glow after a ping.
 - Restructured 2026-12-03 from 10 `my-*`-style mods; rollback point: git tag `pre-restructure`.
 
 - Layout `my-layout` (clone of `main`) uses `project-tags` for the agents list, tab bar and pane headers.

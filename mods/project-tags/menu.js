@@ -202,6 +202,13 @@ export default class AgentMenu {
     } });
   }
 
+  snooze() {
+    const terminal = props()?.terminal, a = this.agent();
+    closeOverlay(props()?.overlay);
+    const label = panes().find((p) => p.pane === a?.pane)?.name || a?.title || a?.program?.name || terminal;
+    openOverlay({ mod: "session-cache-refresh", kind: "popup", width: 240, height: 230, props: { part: "snooze", terminal, label } });
+  }
+
   changeProject() {
     const terminal = props()?.terminal;
     closeOverlay(props()?.overlay);
@@ -233,6 +240,8 @@ export default class AgentMenu {
       ...(this.session ? [["Fork session", "git-branch", () => this.forkSession()]] : []),
       ...(this.agent()?.pane ? [["Rename…", "square-pen", () => this.rename()]] : []),
       ["Change project…", "folder", () => this.changeProject()],
+      // Snooze (session-cache-refresh): the row turns dim yellow with a countdown; a toast when it's due.
+      [shared("session-cache-refresh")?.snooze?.[props()?.terminal] ? "Snoozed…" : "Snooze…", "clock", () => this.snooze()],
       ...this.files.map((f) => [`Open ${f.split(/[\\/]/).pop()}`, "file-text", () => this.openFile(f)]),
       ...(this.session ? [["Copy session ID", "layers", () => this.copySession()]] : []),
       ["Close session", "x", () => this.closeSession()],

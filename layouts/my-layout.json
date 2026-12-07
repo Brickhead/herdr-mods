@@ -123,7 +123,8 @@
                   "gap": 8,
                   "lone": true
                 }
-              }
+              },
+              "min": 240
             },
             {
               "id": "panel",
@@ -165,7 +166,6 @@
                 "px": 368
               },
               "min": 280,
-              "max": 900,
               "hidden": true
             }
           ],
@@ -218,6 +218,17 @@
         "mod": "persistent-session",
         "props": {
           "part": "restore"
+        }
+      },
+      "edge": "bottom",
+      "align": "start"
+    },
+    {
+      "id": "session-cache-refresh",
+      "content": {
+        "mod": "session-cache-refresh",
+        "props": {
+          "part": "runner"
         }
       },
       "edge": "bottom",
