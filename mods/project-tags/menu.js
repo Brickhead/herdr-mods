@@ -7,7 +7,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { props, closeOverlay, theme, shared, setShared, agents, panes, spaces, run, openOverlay, knownAgents, notify, exec, appHome, home, checking, readTextFile } from "herdr";
+import { props, closeOverlay, theme, shared, setShared, agents, panes, spaces, run, openOverlay, knownAgents, notify, exec, appHome, checking } from "herdr";
 import * as fs from "fs/promises";
 import { askClose } from "./core.js";
 
@@ -26,77 +26,6 @@ async function claudeSession(terminal) {
   return best;
 }
 
-const PATH = /(?<![\w\/\\])[A-Za-z]:[\\/][^\s`"'<>|*?()\[\]]+\.[A-Za-z0-9]{1,8}/g;
-const paths = (text) => (String(text ?? "").replace(/file:\/\/\//gi, " ").match(PATH) ?? []).map((x) => x.replace(/[.,:;]+$/, ""));
-// Most recent first, no repeats (case-insensitive, either slash), at most n.
-const recent = (list, n = 3) => {
-  const seen = new Set(), out = [];
-  for (const f of [...list].reverse()) {
-    const k = f.replace(/\\/g, "/").toLowerCase();
-    if (seen.has(k)) continue;
-    seen.add(k); out.push(f);
-    if (out.length === n) break;
-  }
-  return out;
-};
-
-// Bare file names in a reply ("Run `m3_test.sql`"), text-like extensions only.
-const BARE = /(?<![\w\/\\.:-])[\w][\w.-]*\.(?:sql|json|jsonc|md|txt|log|csv|ya?ml|toml|xml|html?|css|js|mjs|ts|tsx|jsx|py|ps1|psm1|sh|cs|csproj|config|ini|bat|cmd)\b(?![\/\\])/gi;
-const baseOf = (p) => p.split(/[\\/]/).pop().toLowerCase();
-
-// Claude session: the recent files in its transcript's tail, from a Write/Edit or a path in a
-// reply. A bare name is matched to a full path the session wrote, edited or read (newest), else
-// looked for in the session's folder. (The screen is unreliable there: Claude's fullscreen view
-// shows wherever it's scrolled.)
-async function transcriptFiles(id) {
-  const root = `${home()}/.claude/projects`;
-  for (const dir of await fs.readdir(root)) {
-    const file = `${root}/${dir}/${id}.jsonl`;
-    const r = await exec("powershell", ["-NoProfile", "-Command",
-      `if (Test-Path -LiteralPath '${file}') { Get-Content -LiteralPath '${file}' -Tail 400 -Encoding UTF8 }`]);
-    if (!r.stdout?.trim()) continue;
-    const mentions = [];   // { path } or { bare }, oldest first
-    const full = new Map(); // basename -> newest full path seen
-    let cwd = null;
-    for (const line of r.stdout.split(/\r?\n/)) {
-      let j; try { j = JSON.parse(line); } catch { continue; }
-      if (j.cwd) cwd = j.cwd;
-      if (j.type !== "assistant") continue;
-      for (const c of j.message?.content ?? []) {
-        const fp = c.type === "tool_use" ? (c.input?.file_path ?? c.input?.notebook_path) : null;
-        if (fp) {
-          full.set(baseOf(fp), fp);
-          if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(c.name)) mentions.push({ path: fp });
-        } else if (c.type === "text") {
-          const text = String(c.text ?? "").replace(/file:\/\/\//gi, " "); // [name](file:///C:/...) links
-          for (const p of paths(text)) { full.set(baseOf(p), p); mentions.push({ path: p }); }
-          for (const b of text.replace(PATH, " ").match(BARE) ?? []) mentions.push({ bare: b });
-        }
-      }
-    }
-    const out = [], seen = new Set();
-    for (const m of mentions.reverse()) {
-      let p = m.path ?? full.get(m.bare.toLowerCase()) ?? null;
-      if (!p && m.bare && cwd) {
-        const guess = `${cwd}\\${m.bare}`;
-        try { if ((await readTextFile(guess)) !== null) p = guess; } catch { p = guess; } // too big still exists
-      }
-      if (!p) continue;
-      const k = p.replace(/\\/g, "/").toLowerCase();
-      if (seen.has(k)) continue;
-      seen.add(k); out.push(p);
-      if (out.length === 3) break;
-    }
-    return out;
-  }
-  return [];
-}
-
-// Anything else: the recent paths on its screen.
-async function screenFiles(terminal) {
-  return recent(paths((await exec("hc", ["read", terminal, "--lines", "400"])).stdout));
-}
-
 export default class AgentMenu {
   init(_props, cx) {
     this.at = 0;
@@ -111,29 +40,10 @@ export default class AgentMenu {
     });
     this.session = null; // Claude session id, if this terminal runs Claude Code
     this.sessionCwd = null; // the folder it was started in (resume finds the session from there)
-    this.files = []; // recent files the agent wrote or named, for "Open <file>"
     if (a && !on && !checking()) cx.spawn(async (cx) => {
       try { const s = await claudeSession(a.address); this.session = s?.id ?? null; this.sessionCwd = s?.cwd ?? null; } catch {}
-      try { this.files = this.session ? await transcriptFiles(this.session) : await screenFiles(a.address); } catch {}
       cx.notify();
     });
-  }
-
-  openFile(file) {
-    const a = this.agent();
-    closeOverlay(props()?.overlay);
-    if (!a || !file) return;
-    // Reuse the tab's editor (see mods/editor-panel/main.js), unless it has unsaved changes.
-    const st = shared("editor.state") ?? {};
-    if (!st.panel?.dirty) {
-      setShared("editor.open", { pane: "panel", file, line: null, at: Date.now() });
-      run("layout.select", { stack: "panel-body", child: "editor" });
-      run("layout.show", { id: "panel" });
-      return;
-    }
-    const ed = panes().find((p) => p.mod === "editor-panel" && p.tab === a.tab && st[p.pane] && !st[p.pane].dirty);
-    if (ed) { setShared("editor.open", { pane: ed.pane, file, line: null, at: Date.now() }); return; }
-    run("pane.split", { direction: "right", ...(a.pane ? { pane: a.pane } : {}), mod: "editor-panel", props: { file } });
   }
 
   copySession() {
@@ -242,7 +152,6 @@ export default class AgentMenu {
       ["Change project…", "folder", () => this.changeProject()],
       // Snooze (session-cache-refresh): the row turns dim yellow with a countdown; a toast when it's due.
       [shared("session-cache-refresh")?.snooze?.[props()?.terminal] ? "Snoozed…" : "Snooze…", "clock", () => this.snooze()],
-      ...this.files.map((f) => [`Open ${f.split(/[\\/]/).pop()}`, "file-text", () => this.openFile(f)]),
       ...(this.session ? [["Copy session ID", "layers", () => this.copySession()]] : []),
       ["Close session", "x", () => this.closeSession()],
     ];

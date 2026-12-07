@@ -1,15 +1,20 @@
 // Claude Code subagents (the Agent tool, foreground and background), read-only.
 // Two parts, picked from props:
-//   { file }   viewer: one subagent's conversation as it runs (a pane beside its agent)
+//   { file }   viewer: one subagent's conversation as it runs (a pane beside its agent). One per tab:
+//              opening another subagent in that tab shows it in the same pane: shared
+//              "claude-subagents.open" { pane, file, at }. panes() doesn't give a mod pane's props and
+//              a mod isn't told its pane id, so a viewer finds it (identify) and keeps it in shared
+//              "claude-subagents.panes" { [slot]: pane }; "claude-subagents.shown" { [pane]: file }.
 //   (none)     list: the subagents of every Claude agent on this computer; click opens a viewer
 // Data: see scan.js. Needs the Claude statusLine script that writes claude-status/<session>.json.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, TextView } from "gpui-base";
-import { props, theme, agents, panes, run, checking } from "herdr";
+import { props, theme, agents, panes, focused, run, checking, shared, setShared } from "herdr";
 import * as fs from "fs/promises";
 import { claudeSessions, subagents } from "./scan.js";
 
+const CLAIMED = new Set(); // viewer pane ids taken by copies of this source version
 const MAX = 400; // entries shown in the viewer (the newest)
 
 // One-line summary of a tool call: its name and the input that says most.
@@ -49,8 +54,13 @@ function parse(text) {
 export default class ClaudeSubagents extends View {
   init(_props, cx) {
     this.file = props()?.file ?? null;
+    this.slot = props()?.slot ?? this.file;
+    this.pane = null;
+    this.reqAt = shared("claude-subagents.open")?.at ?? 0;
     if (checking()) return;
     if (this.file) {
+      this.identify();
+      if (this.pane) this.file = shared("claude-subagents.shown")?.[this.pane] ?? this.file; // switched before a restart
       this.meta = null; this.entries = []; this.size = -1; this.scroll = ScrollHandle.new();
       this.load(cx);
       cx.timer.every(2000, (cx) => { if (!this.meta?.finished) this.load(cx); });
@@ -62,6 +72,32 @@ export default class ClaudeSubagents extends View {
   }
 
   // ---- viewer ----
+
+  // This copy's pane: the one saved for its slot, else the focused viewer pane (a new split is
+  // focused), else the only unclaimed one.
+  identify() {
+    if (this.pane) return;
+    const views = panes().filter((p) => p.mod === "claude-subagents");
+    const saved = (shared("claude-subagents.panes") ?? {})[this.slot];
+    let pane = saved && views.some((p) => p.pane === saved) && !CLAIMED.has(saved) ? saved : null;
+    const free = views.filter((p) => !CLAIMED.has(p.pane));
+    if (!pane) { const f = focused()?.pane; if (free.some((p) => p.pane === f)) pane = f; }
+    if (!pane && free.length === 1) pane = free[0].pane;
+    if (!pane) return;
+    this.pane = pane; CLAIMED.add(pane);
+    if (saved !== pane) setShared("claude-subagents.panes", { ...(shared("claude-subagents.panes") ?? {}), [this.slot]: pane });
+  }
+
+  // Another subagent asked for in this pane: show it from scratch.
+  follow(cx) {
+    this.identify();
+    const req = shared("claude-subagents.open");
+    if (!this.pane || req?.pane !== this.pane || req.at === this.reqAt) return;
+    this.reqAt = req.at;
+    if (req.file === this.file) return;
+    this.file = req.file; this.meta = null; this.entries = []; this.size = -1; this.cut = 0; this.scrolled = false; this.error = null;
+    this.load(cx);
+  }
 
   load(cx) {
     if (this.loading) return;
@@ -142,9 +178,10 @@ export default class ClaudeSubagents extends View {
       .when(!this.rows.length, (el) => el.child(div().px(8).py(4).text_size(12).text_color(t.dim).child("No subagents in your Claude sessions.")));
   }
 
-  render() {
+  render(cx) {
     const t = theme();
     if (checking()) return div();
+    if (this.file) this.follow(cx);
     return this.file ? this.viewer(t) : this.list(t);
   }
 }
@@ -159,9 +196,16 @@ function subRow(s, pane, t) {
     .child(div().flex_none().text_size(11).text_color(t.dim).child(s.background ? "bg" : ""));
 }
 
-// Opens a subagent's viewer: focuses one already showing it, else splits right of `pane`.
+// Opens a subagent's viewer: in the viewer pane already in `pane`'s tab (it switches to this
+// subagent), else a new pane split right of `pane`. project-tags/agents.js does the same.
 export function openViewer(file, pane) {
-  const open = panes().find((p) => p.mod === "claude-subagents" && p.props?.file === file);
-  if (open) return run("pane.focus", { pane: open.pane });
-  run("pane.split", { direction: "right", ...(pane ? { pane } : {}), mod: "claude-subagents", props: { file } });
+  const tab = panes().find((p) => p.pane === pane)?.tab ?? null;
+  const viewers = panes().filter((p) => p.mod === "claude-subagents");
+  const open = viewers.find((p) => p.tab === tab) ?? (tab ? null : viewers[0]);
+  if (open) {
+    setShared("claude-subagents.open", { pane: open.pane, file, at: Date.now() });
+    setShared("claude-subagents.shown", { ...(shared("claude-subagents.shown") ?? {}), [open.pane]: file });
+    return run("pane.focus", { pane: open.pane });
+  }
+  run("pane.split", { direction: "right", ...(pane ? { pane } : {}), mod: "claude-subagents", props: { file, slot: `v${Date.now()}` } });
 }

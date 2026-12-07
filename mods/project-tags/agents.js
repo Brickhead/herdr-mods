@@ -547,7 +547,7 @@ export default class Agents {
   }
 
   // An agent's Claude subagents under its row: newest first, 5 rows tall, scrolls past that.
-  // A row opens claude-subagents' viewer beside the agent (the pane already showing it, if any).
+  // A row opens claude-subagents' viewer beside the agent (the tab's viewer pane, if it has one).
   claudeList(t, a) {
     const subs = this.claudeSubs[a.address] ?? [];
     // An exact height (a scroll area would grow to a max height): one row each, up to 5.
@@ -561,10 +561,15 @@ export default class Agents {
         .child(div().flex_1().min_w(0).truncate().text_color(s.finished ? t.muted : t.foreground).child(s.description))));
   }
 
+  // One viewer per tab: an open one switches to this subagent (claude-subagents' openViewer).
   openSub(a, file) {
-    const open = panes().find((p) => p.mod === "claude-subagents" && p.props?.file === file);
-    if (open) return run("pane.focus", { pane: open.pane });
-    run("pane.split", { direction: "right", ...(a.pane ? { pane: a.pane } : {}), mod: "claude-subagents", props: { file } });
+    const open = panes().find((p) => p.mod === "claude-subagents" && p.tab === a.tab);
+    if (open) {
+      setShared("claude-subagents.open", { pane: open.pane, file, at: Date.now() });
+      setShared("claude-subagents.shown", { ...(shared("claude-subagents.shown") ?? {}), [open.pane]: file });
+      return run("pane.focus", { pane: open.pane });
+    }
+    run("pane.split", { direction: "right", ...(a.pane ? { pane: a.pane } : {}), mod: "claude-subagents", props: { file, slot: `v${Date.now()}` } });
   }
 
   subRow(t, s, shown, compact) {
