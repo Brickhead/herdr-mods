@@ -308,7 +308,7 @@ export default class Agents {
       })
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
-        openOverlay({ mod: "session-cache-refresh", kind: "popup", width: 320, height: 330, props: { part: "menu", terminal: a.address, session: c.session ?? null, label: name } });
+        openOverlay({ mod: "session-cache-refresh", kind: "popup", width: 320, height: 290, props: { part: "menu", terminal: a.address, session: c.session ?? null, label: name } });
       })
       .when(warm && !kept, (el) => el.child(div().child(mins >= 60 ? "1h" : `${mins}m`)))
       // Animated only while Herdr is the active window: otherwise a still purple clock (no redraws while

@@ -6,7 +6,7 @@
 // Changes apply at once (shared "session-cache-refresh"); Esc or a click outside closes it.
 // Snooze is in the agent's right-click menu instead (snooze.js).
 
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { props, closeOverlay, theme, shared, focused, agents, panes, checking } from "herdr";
 import { KEY, state, update, toggleWarm, hhmm } from "./core.js";
@@ -78,27 +78,35 @@ export default class Menu {
     return v_flex().id("scr-menu").track_focus(this.handle)
       .on_key_down((e, cx) => { if (e.key === "escape") { close(); cx.stop_propagation(); } })
       .size_full().min_h(0).p(12).gap(10).bg(t.popover).rounded(8).text_size(12.5).text_color(t.foreground)
-      .child(div().truncate().font_semibold().child(p.terminal ? (p.label ?? p.terminal) : "Session cache refresh"))
+      .child(v_flex().gap(1)
+        .child(div().truncate().font_semibold().child("Refresh cache settings"))
+        .when(Boolean(p.terminal), (el) => el.child(div().truncate().text_size(11.5).text_color(t.dim).child(p.label ?? p.terminal))))
       // No runner heartbeat (shared "<KEY>.runner", every 20 s): nothing pings or wakes snoozes.
       .when(!checking() && Date.now() - (shared(`${KEY}.runner`) ?? 0) > 60000, (el) => el.child(div().text_size(11.5).text_color(t.blocked)
         .child("The runner isn't in your layout, so nothing is pinged and snoozes won't wake. See the mod's README.")))
 
-      .when(Boolean(p.terminal), (el) => el.child(v_flex().gap(6)
-        .child(heading("Keep cache warm"))
-        .child(h_flex().gap(8).items_center()
-          .child(chip("warm", on ? "On" : "Off", on, () => toggleWarm(p.session), Boolean(p.session)))
-          .child(div().flex_1().min_w(0).whitespace_normal().text_size(11.5).text_color(t.dim).child(p.session ? `Pings before the cache expires, in work hours.${props()?.terminal ? " Click the clock to toggle." : ""}` : "No Claude session here yet.")))))
+      // Keep this session warm: a switch. Without a Claude session (none focused, or not Claude) it's off.
+      .when(Boolean(p.terminal), (el) => el.child(h_flex().id("warm").gap(8).items_center()
+        .when(Boolean(p.session), (el) => el.cursor_pointer().on_click((_e, cx) => { toggleWarm(p.session); cx.notify(); }))
+        .child(div().relative().w(30).h(16).flex_none().rounded(8).bg(on ? t.accent : t.raised).border_1().border_color(on ? t.accent : t.border)
+          .when(!p.session, (el) => el.opacity(0.4))
+          .child(div().absolute().top(1).left(on ? 15 : 1).size(12).rounded(6).bg(on ? t.accent_foreground : t.muted)))
+        .child(div().text_color(p.session ? t.foreground : t.dim).child(!p.session ? "No Claude session" : on ? "Enabled" : "Disabled"))))
 
       .child(v_flex().gap(6)
+        .child(heading("Work hours (all sessions)"))
         .child(h_flex().gap(8).items_center()
-          .child(div().flex_1().child(heading("Work hours (all sessions)")))
-          // Start/End on or off: off pings all day on the checked days.
-          .child(chip("hours", hoursOn ? "Start/End on" : "All day", hoursOn, () => update((s) => { s.config.useHours = !hoursOn; }))))
-        .child(h_flex().gap(8).items_center().when(!hoursOn, (el) => el.opacity(0.5))
-          .child(div().text_color(t.muted).child("Start"))
+          // Checkbox: Start/End on. Off: all day on the checked days.
+          .child(div().id("hours").size(16).flex_none().rounded(4).border_1().cursor_pointer()
+            .border_color(hoursOn ? t.accent : t.input).bg(hoursOn ? t.accent : t.surface).text_color(t.accent_foreground)
+            .flex().items_center().justify_center()
+            .on_click((_e, cx) => { update((s) => { s.config.useHours = !hoursOn; }); cx.notify(); })
+            .when(hoursOn, (el) => el.child(svg("mods/workspace-chrome/check.svg").size(11))))
+          .child(h_flex().gap(8).items_center().when(!hoursOn, (el) => el.opacity(0.5))
+            .child(div().text_color(t.muted).child("Start"))
           .child(field(this.start, this.bad.start))
-          .child(div().text_color(t.muted).child("End"))
-          .child(field(this.end, this.bad.end)))
+            .child(div().text_color(t.muted).child("End"))
+            .child(field(this.end, this.bad.end))))
         .when(Boolean(this.bad.start || this.bad.end), (el) => el.child(div().text_size(11).text_color(t.blocked).child("Type a time like 08:00; start before end.")))
         .child(h_flex().gap(4).children(DAYS.map(([d, l]) => chip(`day-${d}`, l, config.days.includes(d),
           () => update((s) => { s.config.days = s.config.days.includes(d) ? s.config.days.filter((x) => x !== d) : [...s.config.days, d]; }))))))
