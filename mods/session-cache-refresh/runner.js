@@ -19,6 +19,9 @@ import { KEY, state, update, inHours } from "./core.js";
 import { expiries } from "./expiry.js";
 
 const TICK = 20000;
+// For testing: ping when this many minutes are left (bypasses the lead setting and its 40% cap).
+// 55 pings ~5 minutes after each request. null = off (normal).
+const TEST_LEAD_MIN = null;
 
 // Whether the agent's last reply asks something (from its transcript). Read once per cache expiry: the
 // expiry only moves when a new request is made, which is also when a new reply can appear.
@@ -112,32 +115,43 @@ export default class Runner {
 
   async pings(cx) {
     const { warm, config } = state();
-    if (!Object.keys(warm).length || !inHours(config)) return;
+    if (!Object.keys(warm).length) return;
+    if (!inHours(config)) { setShared(`${KEY}.why`, { at: Date.now(), all: config.useHours ? "outside work hours" : "not a work day" }); return; }
     const caches = await expiries(new Set(Object.keys(warm))), asking = shared("form-questions.waiting") ?? {}, now = Date.now();
+    // Why each kept-warm terminal wasn't pinged this round (shared "<KEY>.why"), for troubleshooting.
+    const why = {};
+    const skip = (t, reason) => { why[t] = reason; };
     for (const a of agents()) {
       const c = caches[a.address];
       if (!c?.session || !warm[c.session] || a.address.includes("/")) continue;
       // Claude only: the expiry comes from Claude's status files, which outlive the session in that terminal.
-      if (!/claude/i.test(`${a.app} ${a.program?.key} ${a.program?.name}`)) continue;
+      if (!/claude/i.test(`${a.app} ${a.program?.key} ${a.program?.name}`)) { skip(a.address, "not Claude"); continue; }
       // Lead time: at most 40% of the TTL, so a 5-minute cache gets pinged 2 minutes before it expires.
-      const ttl = c.ttl === "5m" ? 5 : 60, lead = Math.min(config.lead, ttl * 0.4) * 60000;
+      const ttl = c.ttl === "5m" ? 5 : 60;
+      const lead = (TEST_LEAD_MIN !== null ? Math.min(TEST_LEAD_MIN, ttl * 0.95) : Math.min(config.lead, ttl * 0.4)) * 60000;
       const remaining = c.expires - now;
-      if (remaining <= 0 || remaining > lead) continue; // expired (never revived) or not yet time
-      if (this.pinged[c.session] === c.expires || this.inFlight.has(c.session)) continue; // one attempt per expiry
-      if (a.status !== "idle" || (asking[a.address] ?? 0) > 0) continue;
-      if (await endsWithQuestion(c)) continue;
-      if (await endedSince(c)) continue; // Claude exited (SessionEnd marker): the pane is a shell now
-      if (!(await this.promptReady(a.address))) continue;
+      if (remaining <= 0) { skip(a.address, "cache expired (not revived)"); continue; }
+      if (remaining > lead) { skip(a.address, `waiting: ${Math.round((remaining - lead) / 60000)} min to the ping`); continue; }
+      if (this.pinged[c.session] === c.expires || this.inFlight.has(c.session)) { skip(a.address, "already pinged for this expiry"); continue; }
+      // idle, or done = finished while you weren't looking (unread). A done one is pinged too, and its
+      // unread mark is put back once the ping's reply is in (ping()).
+      if (a.status !== "idle" && a.status !== "done") { skip(a.address, `agent is ${a.status}`); continue; }
+      if ((asking[a.address] ?? 0) > 0) { skip(a.address, "waiting in the question dialog"); continue; }
+      if (await endsWithQuestion(c)) { skip(a.address, "last reply asks a question"); continue; }
+      if (await endedSince(c)) { skip(a.address, "Claude exited"); continue; } // SessionEnd marker: a shell now
+      if (!(await this.promptReady(a.address))) { skip(a.address, "input box has a draft (or no box)"); continue; }
+      skip(a.address, "pinging");
       // Each ping on its own task, so one send waiting for a draft doesn't hold up the others. One
       // attempt per expiry, except a send that was clearly refused (nothing typed): that retries next tick.
       // A timeout counts as tried, since the text may still arrive.
       this.pinged[c.session] = c.expires;
       this.inFlight.add(c.session);
       cx.spawn(async () => {
-        try { if ((await this.ping(a.address, config.text)) === "refused") delete this.pinged[c.session]; }
+        try { if ((await this.ping(a.address, config.text, a.status === "done")) === "refused") delete this.pinged[c.session]; }
         finally { this.inFlight.delete(c.session); }
       });
     }
+    setShared(`${KEY}.why`, { at: Date.now(), ...why });
   }
 
   // Safe to type: Claude's input box is there (not a picker, dialog or shell) and holds nothing the
@@ -157,7 +171,10 @@ export default class Runner {
   // No `--if idle`: herdr-core reports a Claude that finished its turn as "done" (Herdr shows it as idle
   // once you've seen it), so `--if idle` refuses exactly the sessions we want. pings() has already
   // checked the agent is idle, its input box empty and no dialog open.
-  async ping(terminal, text) {
+  // unread: the agent was "done" (a result you haven't seen). The ping's turn is still pre-marked seen (no
+  // sound or toast for the ping's "ok"); once that reply is in, herdr.seen goes back to its old value, so the
+  // agent shows as done/unread again and you still notice the real result.
+  async ping(terminal, text, unread = false) {
     let before = null, turn = null;
     try {
       const g = JSON.parse((await exec("hc", ["get", terminal, "--json"], { timeout: 10000 })).stdout);
@@ -184,6 +201,18 @@ export default class Runner {
         const after = JSON.parse((await exec("hc", ["get", terminal, "--json"], { timeout: 10000 })).stdout);
         if ((after.turn ?? turn) > turn + 1) await exec("hc", ["label", terminal, `herdr.seen=${before ?? turn}`], { timeout: 10000 }).catch(() => null);
       } catch {}
+      if (unread && before !== null) {
+        // Wait (up to ~3 min) until the ping's turn has started and finished: turn past `turn`, not working.
+        const get = async () => JSON.parse((await exec("hc", ["get", terminal, "--json"], { timeout: 10000 }).catch(() => ({ stdout: "{}" }))).stdout || "{}");
+        let now = {};
+        for (let i = 0; i < 120; i++) {
+          now = await get();
+          if ((now.turn ?? 0) > turn && now.status?.state !== "working") break;
+          await exec("hc", ["wait", terminal, "--timeout", "2"], { timeout: 10000 }).catch(() => null); // ≤2 s pause
+        }
+        // Only if the ping's own turn is the latest (nothing of yours ran meanwhile): else leave the label.
+        if (now.turn === turn + 1 && now.status?.state !== "working") await exec("hc", ["label", terminal, `herdr.seen=${before}`], { timeout: 10000 }).catch(() => null);
+      }
       // Shared "session-cache-refresh.pinged" { terminal: ms } (last hour): agent lists can show that it was
       // refreshed (project-tags makes the row glow).
       const recent = Object.entries(shared(`${KEY}.pinged`) ?? {}).filter(([, t]) => Date.now() - t < 3600000);

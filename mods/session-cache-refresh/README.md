@@ -13,11 +13,13 @@ Keeps chosen Claude Code sessions' prompt cache warm during your work hours, and
 
 Only when all of these hold:
 
-- it's inside your work hours (start, end and weekdays are settings);
+- it's a checked weekday and, with Start/End on, inside those hours (switch Start/End off to keep
+  sessions warm all day on the checked days);
 - the session is marked to keep warm, and its cache is **still warm**: an expired cache is never revived;
 - the cache expires within the lead time (default 4 minutes; at most 40% of a 5-minute cache);
-- the agent is idle: not working, not waiting on a permission prompt (`blocked`), not finished-but-unseen
-  (`done`), and not waiting in the [form-questions](../form-questions/README.md) dialog;
+- the agent is idle or `done` (finished while you weren't looking): not working, not waiting on a
+  permission prompt (`blocked`), and not waiting in the [form-questions](../form-questions/README.md) dialog.
+  A `done` session gets its unread mark back once the ping's reply is in, so you still notice its result;
 - its last reply doesn't end with a question;
 - Claude's input box is showing (not a picker, dialog or shell) and holds nothing you typed. Your draft
   and Claude's suggestion look the same in plain screen text, so `box.ps1` reads the box **with styling**
@@ -54,14 +56,21 @@ from github.com/Brickhead/herdr-mods.*
 From the command palette (any layout, once the runner is in it: without the runner nothing is pinged,
 snoozes don't wake, and the menu says so):
 
-- **Session cache refresh**: for the focused agent, keep warm on/off; plus work hours (Start / End),
-  weekdays, how many minutes before expiry to ping, and the ping text.
+- **Session cache refresh**: for the focused agent, keep warm on/off; plus work hours (Start / End, or
+  all day with the toggle), weekdays, how many minutes before expiry to ping, and the ping text.
 - **Snooze this agent…**: snooze the focused agent.
 
 With [project-tags](../project-tags/README.md) as your agents list, the same is on each agent row: a cache
 clock left of the age (left-click: keep warm on/off, right-click: the menu; a clock waving through blue,
 purple and pink while kept warm), **Snooze…** in the agent's right-click menu, and snoozed rows in dim
 yellow with their countdown.
+
+## Troubleshooting
+
+The runner records why it skipped each kept-warm session in shared state `session-cache-refresh.why`
+(in `~/.config/herdr-app/shared.json`), e.g. `waiting: 12 min to the ping`, `agent is working`,
+`input box has a draft (or no box)`, `cache expired (not revived)`. For a quick test, set
+`TEST_LEAD_MIN = 55` in `runner.js` (pings about 5 minutes after each request), then back to `null`.
 
 ## Files
 

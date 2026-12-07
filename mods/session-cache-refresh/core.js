@@ -3,8 +3,8 @@
 // Everything lives in shared "session-cache-refresh" (saved by Herdr across restarts):
 //   warm:   { <session_id>: true }   sessions kept warm (left-click a row's cache clock)
 //   snooze: { <terminal>: { due (ms), label } }
-//   config: { days: [1..5] (0 = Sunday), start / end (minutes after midnight), lead (minutes before
-//             the cache expires to ping), text (what the ping says) }
+//   config: { days: [1..5] (0 = Sunday), useHours (false: all day on those days), start / end (minutes
+//             after midnight), lead (minutes before the cache expires to ping), text (what the ping says) }
 // The cache expiry per agent is worked out in expiry.js from the Claude status files (no other mod needed).
 // project-tags, when installed, draws the clock on its agent rows and reads/writes this same state.
 
@@ -14,6 +14,7 @@ export const KEY = "session-cache-refresh";
 
 export const DEFAULTS = {
   days: [1, 2, 3, 4, 5],
+  useHours: true,
   start: 8 * 60,
   end: 17 * 60,
   lead: 4,
@@ -48,9 +49,12 @@ export function setSnooze(terminal, due, label) {
 
 export const hhmm = (min) => (min >= 24 * 60 ? "24:00" : `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`);
 
+// On a checked day, and (with useHours) between start and end. useHours off: all day on checked days.
 export function inHours(cfg, now = new Date()) {
+  if (!cfg.days.includes(now.getDay())) return false;
+  if (cfg.useHours === false) return true;
   const m = now.getHours() * 60 + now.getMinutes();
-  return cfg.days.includes(now.getDay()) && m >= cfg.start && m < cfg.end;
+  return m >= cfg.start && m < cfg.end;
 }
 
 // The next start of work hours after now ("Next work day" in the snooze menu): today's if it's still

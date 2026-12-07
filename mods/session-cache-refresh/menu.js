@@ -67,8 +67,9 @@ export default class Menu {
       .text_color(enabled ? (active ? t.foreground : t.muted) : t.dim)
       .when(enabled, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)).on_click((_e, cx) => { onClick(); cx.notify(); }))
       .child(label);
+    const hoursOn = config.useHours !== false;
     const field = (input, bad) => Input.new(input).w(64).h(26).px(8).rounded(6).border_1().border_color(bad ? t.blocked : t.border)
-      .bg(t.surface).text_size(12.5).text_color(t.foreground);
+      .bg(t.surface).text_size(12.5).text_color(t.foreground).when(!hoursOn, (el) => el.opacity(0.4));
     const stepper = (id, value, step, min, max, set, fmt) => h_flex().gap(4).items_center()
       .child(chip(`${id}-dn`, "–", false, () => set(Math.max(min, value - step))))
       .child(div().w(36).text_center().text_size(12.5).text_color(t.foreground).child(fmt(value)))
@@ -89,8 +90,11 @@ export default class Menu {
           .child(div().flex_1().min_w(0).whitespace_normal().text_size(11.5).text_color(t.dim).child(p.session ? `Pings before the cache expires, in work hours.${props()?.terminal ? " Click the clock to toggle." : ""}` : "No Claude session here yet.")))))
 
       .child(v_flex().gap(6)
-        .child(heading("Work hours (all sessions)"))
         .child(h_flex().gap(8).items_center()
+          .child(div().flex_1().child(heading("Work hours (all sessions)")))
+          // Start/End on or off: off pings all day on the checked days.
+          .child(chip("hours", hoursOn ? "Start/End on" : "All day", hoursOn, () => update((s) => { s.config.useHours = !hoursOn; }))))
+        .child(h_flex().gap(8).items_center().when(!hoursOn, (el) => el.opacity(0.5))
           .child(div().text_color(t.muted).child("Start"))
           .child(field(this.start, this.bad.start))
           .child(div().text_color(t.muted).child("End"))
