@@ -1,0 +1,5 @@
+{
+  "mod:editor-panel": {
+    "ctrl-s": "editor-panel.save"
+  }
+}

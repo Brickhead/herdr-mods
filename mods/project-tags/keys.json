@@ -1,0 +1,6 @@
+{
+  "global": {
+    "ctrl-shift-w": "project-tags.close-tab",
+    "ctrl-shift-x": "project-tags.close-pane"
+  }
+}

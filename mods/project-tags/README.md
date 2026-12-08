@@ -51,8 +51,10 @@ need the agents list in the layout, because it works out each agent's project.
 
 ## Keys
 
+In [keys.json](keys.json): merge it into your `~/.config/herdr-app/keys.json`.
+
 ```json
-"global": { "ctrl-shift-w": "project-tags.close-tab" }
+"global": { "ctrl-shift-w": "project-tags.close-tab", "ctrl-shift-x": "project-tags.close-pane" }
 ```
 
 ## State

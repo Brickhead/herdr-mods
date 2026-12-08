@@ -22,6 +22,8 @@ A small built-in editor with syntax colors and line numbers, for files your agen
 - **Ctrl+S** saves. A save is refused (toast) if the file changed on disk since it was loaded:
   Reload, then save again.
 
+In [keys.json](keys.json): merge it into your `~/.config/herdr-app/keys.json`.
+
 ```json
 "mod:editor-panel": { "ctrl-s": "editor-panel.save" }
 ```

@@ -31,8 +31,8 @@ Tell your agent in Herdr:
 
 > Read ~/.config/herdr-app/AGENTS.md, then add this layout: github.com/Brickhead/herdr-mods
 
-Or copy `layouts/my-layout.json` and the `mods/` folders into `~/.config/herdr-app/`, merge `keys.json`,
-and switch with `ctrl-shift-l`.
+Or copy `layouts/my-layout.json` and the `mods/` folders into `~/.config/herdr-app/`, merge each mod's
+`keys.json` (project-tags, editor-panel) into your own, and switch with `ctrl-shift-l`.
 
 ### Claude Code part (Windows, PowerShell 7)
 
