@@ -95,7 +95,8 @@ function Move-Session($from, $to, $id) {
 try {
   switch ($Action) {
     'archive' {
-      if (-not (Test-Path -LiteralPath $Transcript)) { Fail "Transcript not found: $Transcript" }
+      # No transcript: the session never saved a message (a fork or new session left unused). Nothing to keep.
+      if (-not (Test-Path -LiteralPath $Transcript)) { Out-Json @{ ok = $true; empty = $true } }
       $src = Split-Path -Parent $Transcript
       $id = [IO.Path]::GetFileNameWithoutExtension($Transcript)
       $proj = Split-Path -Leaf $src
@@ -111,7 +112,7 @@ try {
       Out-Json @{ ok = $true; transcript = $target }
     }
     'delete' {
-      if (-not (Test-Path -LiteralPath $Transcript)) { Fail "Transcript not found: $Transcript" }
+      # No transcript (never saved a message): bin whatever else it left, and call it done.
       $dir = Split-Path -Parent $Transcript
       $id = [IO.Path]::GetFileNameWithoutExtension($Transcript)
       Retry { Send-ToBin $Transcript }
