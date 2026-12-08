@@ -276,8 +276,8 @@ export default class Agents {
   // Prompt-cache timer: minutes until the session's cache expires, then the clock icon (so the icons line
   // up). Five colors by how much of the TTL is left, green to red, kept soft; just a dim icon once it has
   // expired (a message then re-reads the whole context at full price).
-  // Kept warm (session-cache-refresh pings it before it expires): the clock waves through colors instead of
-  // showing the minutes (a still purple clock while Herdr isn't the active window).
+  // Kept warm (session-cache-refresh pings it before it expires): the minutes in a steady purple and a clock
+  // waving through colors (a still purple clock while Herdr isn't the active window).
   // Left-click: keep warm on/off. Right-click: session-cache-refresh's menu (keep warm, work hours, ping).
   cacheTimer(t, a, now, name) {
     const c = this.caches[a.address], left = c.expires - now;
@@ -289,7 +289,7 @@ export default class Agents {
     const k = (n) => (n >= 1000 ? `${Math.round(n / 1000)}K` : String(n));
     const ttl = c.ttl === "5m" ? 300000 : 3600000, share = Math.max(0, Math.min(1, left / ttl));
     const STEPS = ["#d9534f", "#e3814f", "#d9b33a", "#9cc24a", "#3fae6a"]; // red, orange, yellow, light green, green
-    const color = warm ? STEPS[Math.min(4, Math.floor(share * 5))] : t.dim;
+    const color = kept && warm ? "#8b6cff" : warm ? STEPS[Math.min(4, Math.floor(share * 5))] : t.dim;
     const tip = (warm
       ? `Prompt cache (${c.ttl ?? "?"}) expires at ${clock(c.expires)}${c.recache ? ` · until then a message re-reads ${k(c.recache)} tokens from cache` : ""}`
       : `Prompt cache expired at ${clock(c.expires)}${c.recache ? ` · a message now re-reads ${k(c.recache)} tokens at full price` : ""}`)
@@ -310,7 +310,7 @@ export default class Agents {
         cx.stop_propagation();
         openOverlay({ mod: "session-cache-refresh", kind: "popup", width: 320, height: 290, props: { part: "menu", terminal: a.address, session: c.session ?? null, label: name } });
       })
-      .when(warm && !kept, (el) => el.child(div().child(mins >= 60 ? "1h" : `${mins}m`)))
+      .when(warm, (el) => el.child(div().child(mins >= 60 ? "1h" : `${mins}m`)))
       // Animated only while Herdr is the active window: otherwise a still purple clock (no redraws while
       // you work elsewhere). window() is live data, so this re-renders when focus changes.
       .child(((icon) => (glowing ? refreshHalo(a.address, icon) : icon))(kept && warm
