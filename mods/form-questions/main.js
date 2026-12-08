@@ -135,8 +135,9 @@ class Watcher {
         if (p.toast) { try { closeOverlay(p.toast); } catch {} p.toast = null; }
         // A window, not a modal: it can be dragged by its header (Herdr remembers the spot under
         // the key) and minimized to the corner pill, and the terminal behind it stays usable.
+        // No width: the window takes the dialog's own size, so its corner grip can resize it.
         const { width, body } = size(p.req);
-        p.overlay = openOverlay({ mod: "form-questions", kind: "window", key: "form-questions", width, props: { id, body } });
+        p.overlay = openOverlay({ mod: "form-questions", kind: "window", key: "form-questions", props: { id, body, width } });
         return;
       }
       if (!p.toast) {
@@ -183,11 +184,20 @@ class Watcher {
 
 // ---- dialog ----
 
+const MIN_BODY = 120;
+const clampW = (w) => Math.max(420, Math.min(1600, Math.round(w)));
+
 class Dialog {
   init(pr, cx) {
     this.id = pr.id;
     this.req = null; this.pick = []; this.other = []; this.hover = []; this.done = false;
-    this.body = pr.body ?? 480; // question area height (px)
+    // Size: fitted to the request, then the person's resize (shared "form-questions.size":
+    // { w: width, extra: px added to the fitted question area }), kept for the next dialogs.
+    const saved = shared("form-questions.size") ?? {};
+    this.w = clampW(saved.w ?? pr.width ?? 600);
+    this.body = Math.max(MIN_BODY, (pr.body ?? 480) + (saved.extra ?? 0)); // question area height (px)
+    this.fit = pr.body ?? 480;
+    this.drag = null; // { x, y, w, body } while the corner grip is dragged
     this.folded = false;
     this.handle = cx.focus_handle();
     this.handle.focus();
@@ -304,7 +314,29 @@ class Dialog {
       .on_click(() => this.minimize())
       .child(svg(`mods/workspace-chrome/${this.folded ? "chevron-down" : "minus"}.svg`).size(14)))
       .tooltip(this.folded ? "Show the questions" : "Minimize");
-    return v_flex().id("form-questions").track_focus(this.handle).w_full().bg(t.popover).text_color(t.foreground)
+    // Corner grip: drag to resize (width, and the question area's height). Window px / zoom.
+    const zoom = settings()?.zoom ?? 1;
+    const grip = div().id("fq-grip").size(16).flex_none().flex().items_end().justify_end().cursor_nwse_resize()
+      .text_size(11).text_color(t.dim).hover((s) => s.text_color(t.foreground)).child("◢")
+      .tooltip("Drag to resize")
+      .on_mouse_down("left", (e, cx) => {
+        cx.stop_propagation();
+        this.drag = { x: e.position?.x ?? 0, y: e.position?.y ?? 0, w: this.w, body: this.body };
+      });
+    const endDrag = () => {
+      if (!this.drag) return;
+      this.drag = null;
+      setShared("form-questions.size", { w: this.w, extra: this.body - this.fit });
+    };
+    return v_flex().id("form-questions").track_focus(this.handle).w(this.w).bg(t.popover).text_color(t.foreground)
+      .on_window_mouse_move((e, cx) => {
+        if (!this.drag) return;
+        if (e.pressed_button !== "left") { endDrag(); cx.notify(); return; }
+        this.w = clampW(this.drag.w + (e.position.x - this.drag.x) / zoom);
+        if (!this.folded) this.body = Math.max(MIN_BODY, Math.round(this.drag.body + (e.position.y - this.drag.y) / zoom));
+        cx.notify();
+      })
+      .on_window_mouse_up("left", (_e, cx) => { endDrag(); cx.notify(); })
       .on_key_down((e) => { if (e.key === "enter" && ok && !this.folded && !e.modifiers?.shift) this.finish({ answers: this.answers() }); })
       .child(h_flex().h(this.folded ? 44 : 52).flex_none().px(14).gap(10).items_center().cursor_move()
         .when(!this.folded, (el) => el.border_b(1).border_color(t.border))
@@ -320,7 +352,8 @@ class Dialog {
         .child(keep(h_flex().h(58).flex_none().px(18).gap(8).items_center().border_t(1).border_color(t.border)
           .child(div().flex_1().text_size(11).text_color(t.dim).child(ok ? "Enter to submit" : "Answer every question"))
           .child(button("fq-terminal", "Answer in terminal", false, Boolean(req), () => this.finish({ cancel: true })))
-          .child(button("fq-submit", "Submit", true, ok, () => this.finish({ answers: this.answers() }))))));
+          .child(button("fq-submit", "Submit", true, ok, () => this.finish({ answers: this.answers() })))
+          .child(div().mr(-12).self_end().mb(4).child(grip)))));
   }
 }
 
