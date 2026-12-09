@@ -1,9 +1,9 @@
 {
   "place": "none",
   "title": "Session cache refresh",
-  "overlay": { "width": 320, "height": 290 },
+  "overlay": { "width": 340, "height": 510 },
   "palette": [
-    { "title": "Refresh cache settings", "command": "mod.open", "args": { "name": "session-cache-refresh" }, "words": "keep warm cache work hours ping nudge settings" },
+    { "title": "Refresh cache settings", "command": "mod.open", "args": { "name": "session-cache-refresh" }, "words": "keep warm cache until extend ping nudge settings" },
     { "title": "Snooze this agent…", "command": "session-cache-refresh.snooze", "words": "remind later snooze nudge" }
   ]
 }

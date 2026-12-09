@@ -1,4 +1,4 @@
-// Session cache refresh: keeps chosen Claude sessions' prompt cache warm during work hours, and snoozes agents.
+// Session cache refresh: keeps chosen Claude sessions' prompt cache warm (each by its own rule), and snoozes agents.
 // Parts by props.part:
 //   "runner"  invisible floating block in the layout: pings and wakes snoozes (runner.js)
 //   "menu"    the clock menu popup { terminal, session, label } (menu.js), opened from project-tags'

@@ -70,3 +70,33 @@ function lastReply(text) {
   }
   return at === null ? null : { expires: at + 300000, ttl: "5m" };
 }
+
+// How many pings went in since your last real message (for a session's "extend ×N" rule), from its
+// transcript: walk back over user lines, skipping tool results and meta lines, counting ping texts,
+// until a message you typed. Read once per cache expiry (it only moves with a new request), shared by copies.
+const pingCount = new Map(); // session -> { expires, n }
+export async function pingsSinceMine(c, pingText, prefix) {
+  if (!c?.transcript) return 0;
+  const seen = pingCount.get(c.session);
+  if (seen && seen.expires === c.expires) return seen.n;
+  let text;
+  try { text = await fs.readFile(c.transcript, "utf8"); } catch { return 0; }
+  let n = 0, end = text.length;
+  for (let k = 0; end > 0 && k < 5000; k++) {
+    const i = text.lastIndexOf('"type":"user"', end);
+    if (i < 0) break;
+    const a = text.lastIndexOf("\n", i) + 1, b = text.indexOf("\n", i);
+    end = a - 1;
+    let j;
+    try { j = JSON.parse(text.slice(a, b < 0 ? text.length : b)); } catch { continue; }
+    if (j.type !== "user" || j.isMeta || j.isSidechain) continue;
+    const content = j.message?.content;
+    if (Array.isArray(content) && content.some((x) => x.type === "tool_result")) continue;
+    const said = (typeof content === "string" ? content : Array.isArray(content) ? content.filter((x) => x.type === "text").map((x) => x.text).join("\n") : "").trim();
+    if (!said) continue;
+    if (said === pingText.trim() || said.startsWith(prefix)) { n++; continue; }
+    break; // your message
+  }
+  pingCount.set(c.session, { expires: c.expires, n });
+  return n;
+}

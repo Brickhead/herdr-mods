@@ -3,7 +3,7 @@
 //   - pings kept-warm sessions shortly before their prompt cache expires, so it never goes cold
 //
 // A ping is sent only when all of these hold:
-//   inside work hours (config); the session is marked warm; it's Claude and its cache is still warm (never
+//   the session's own rule allows it (before its "until" time, or fewer than N pings since your last message); the session is marked warm; it's Claude and its cache is still warm (never
 //   revives an expired one) and expires within `lead` minutes (at most 40% of the TTL); this expiry wasn't
 //   tried yet (one attempt each); the agent is idle (not working, blocked or done = unseen news); it isn't
 //   waiting in the form-questions dialog; its last reply doesn't end with a question; and its screen shows
@@ -12,16 +12,20 @@
 // count as unseen news ("finished" sound and toast). If the send fails, the label goes back. A send waits
 // for an unfinished draft (up to 60 s), so it gets 90 s.
 
-import { div } from "gpui-kit";
-import { agents, shared, setShared, exec, notify, playSound, checking, nextCommand, focused, openOverlay, panes, appHome } from "herdr";
+import { div, svg } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { agents, shared, setShared, exec, notify, playSound, checking, nextCommand, focused, openOverlay, panes, appHome, theme } from "herdr";
 import * as fs from "fs/promises";
-import { KEY, state, update, inHours } from "./core.js";
-import { expiries } from "./expiry.js";
+import { KEY, state, update, ruleOf, clock, PING_PREFIX } from "./core.js";
+import { expiries, pingsSinceMine } from "./expiry.js";
 
 const TICK = 20000;
 // For testing: ping when this many minutes are left (bypasses the lead setting and its 40% cap).
 // 55 pings ~5 minutes after each request. null = off (normal).
 const TEST_LEAD_MIN = null;
+const HEARTBEAT = 60000; // menu.js warns after 3 missed beats
+const WARN = 5 * 60000; // the pill shows for the session you're viewing when its cache expires within this
+const STALE = 7 * 86400000; // a kept-warm session whose status file is this old (or gone) is forgotten
 
 // Whether the agent's last reply asks something (from its transcript). Read once per cache expiry: the
 // expiry only moves when a new request is made, which is also when a new reply can appear.
@@ -88,14 +92,50 @@ export default class Runner {
   }
 
   tick(cx) {
-    setShared(`${KEY}.runner`, Date.now()); // heartbeat: the menu warns when no runner is in the layout
+    // Heartbeat: the menu warns when no runner is in the layout. Once a minute, not every tick: each
+    // setShared redraws every mod in the window.
+    if (Date.now() - (shared(`${KEY}.runner`) ?? 0) >= HEARTBEAT) setShared(`${KEY}.runner`, Date.now());
     if (this.busy) return;
     this.busy = true;
     cx.spawn(async (cx) => {
-      try { await this.snoozes(); await this.pings(cx); }
+      try { await this.prune(); await this.snoozes(); await this.pings(cx); }
       catch (e) { console.log(`session-cache-refresh: ${e?.message ?? e}`); }
       finally { this.busy = false; }
     });
+  }
+
+  // Every tick: project-tags' left-click `true` becomes { until: default time }, and "until" rules whose
+  // time has passed are cleared (one-shot). Hourly: forget kept-warm sessions that are long over (status
+  // file gone or untouched for STALE; status files are never deleted, so "exists" alone keeps them forever).
+  async prune() {
+    const now = Date.now(), warm = state().warm, fix = {}, drop = [];
+    for (const [id, r] of Object.entries(warm)) {
+      if (r === true || (typeof r?.until !== "number" && typeof r?.extends !== "number" && r?.infinite !== true)) fix[id] = { infinite: true };
+      else if (typeof r.until === "number" && r.until <= now) drop.push([id, `until ${clock(r.until)} passed`]);
+    }
+    if (now - (this.pruned ?? 0) >= 3600000) {
+      this.pruned = now;
+      // The status file's own "updated" (ms); the mod's fs has no stat. Dropped only when the file surely
+      // is gone or old: a read or parse error keeps the rule.
+      for (const id of Object.keys(warm)) {
+        const file = `${appHome()}/claude-status/${id}.json`;
+        try {
+          const updated = JSON.parse(await fs.readFile(file, "utf8")).updated;
+          if (typeof updated === "number" && now - updated > STALE) drop.push([id, "status file older than 7 days"]);
+        } catch { if ((await fs.exists(file).catch(() => true)) === false) drop.push([id, "status file gone"]); }
+      }
+    }
+    if (drop.length || Object.keys(fix).length) update((s) => { Object.assign(s.warm, fix); for (const [id] of drop) delete s.warm[id]; });
+    // What was forgotten and why (shared "<KEY>.dropped", the last 20), for troubleshooting.
+    if (drop.length) setShared(`${KEY}.dropped`, [...drop.map(([id, why]) => ({ id, why, at: new Date(now).toLocaleString() })), ...(shared(`${KEY}.dropped`) ?? [])].slice(0, 20));
+  }
+
+  // Shared "<KEY>.why" only when a reason changed: each setShared redraws every mod in the window.
+  setWhy(why) {
+    const key = JSON.stringify(why);
+    if (key === this.lastWhy) return;
+    this.lastWhy = key;
+    setShared(`${KEY}.why`, { at: Date.now(), ...why });
   }
 
   async snoozes() {
@@ -115,22 +155,45 @@ export default class Runner {
 
   async pings(cx) {
     const { warm, config } = state();
-    if (!Object.keys(warm).length) return;
-    if (!inHours(config)) { setShared(`${KEY}.why`, { at: Date.now(), all: config.useHours ? "outside work hours" : "not a work day" }); return; }
+    if (!Object.keys(warm).length) { this.setPill(null, cx); return; }
+    const focusedT = focused()?.terminal ?? null;
+    let pill = null; // for the session you're viewing (see setPill)
+    const ready = new Map(); // terminal -> promptReady result, read at most once per round
+    const boxReady = async (t) => { if (!ready.has(t)) ready.set(t, await this.promptReady(t)); return ready.get(t); };
     const caches = await expiries(new Set(Object.keys(warm))), asking = shared("form-questions.waiting") ?? {}, now = Date.now();
     // Why each kept-warm terminal wasn't pinged this round (shared "<KEY>.why"), for troubleshooting.
     const why = {};
     const skip = (t, reason) => { why[t] = reason; };
+    const left = {}; // extend-rule sessions: pings left (shared "<KEY>.left", for the agent row's time left)
     for (const a of agents()) {
       const c = caches[a.address];
       if (!c?.session || !warm[c.session] || a.address.includes("/")) continue;
       // Claude only: the expiry comes from Claude's status files, which outlive the session in that terminal.
       if (!/claude/i.test(`${a.app} ${a.program?.key} ${a.program?.name}`)) { skip(a.address, "not Claude"); continue; }
+      // The session's own rule: until a time, or up to N pings since your last message.
+      const rule = ruleOf(c.session, warm);
+      if (rule.until !== undefined && now >= rule.until) { skip(a.address, `past its stop time (${clock(rule.until)})`); continue; }
+      const used = rule.extends !== undefined ? await pingsSinceMine(c, config.text, PING_PREFIX) : 0;
+      if (rule.extends !== undefined) left[c.session] = Math.max(0, rule.extends - used);
+      if (rule.extends !== undefined && used >= rule.extends) {
+        skip(a.address, rule.infinite ? `used its ${rule.extends} pings (∞ cap; starts over when you send a message)` : `used its ${rule.extends} extends (starts over when you send a message)`); continue;
+      }
       // Lead time: at most 40% of the TTL, so a 5-minute cache gets pinged 2 minutes before it expires.
       const ttl = c.ttl === "5m" ? 5 : 60;
       const lead = (TEST_LEAD_MIN !== null ? Math.min(TEST_LEAD_MIN, ttl * 0.95) : Math.min(config.lead, ttl * 0.4)) * 60000;
       const remaining = c.expires - now;
       if (remaining <= 0) { skip(a.address, "cache expired (not revived)"); continue; }
+      // The pill: you're viewing this session and its cache expires soon. A ping on its way: "Refreshing";
+      // idle with an empty box: when the ping comes ("hold typing"); a draft (or no box): it will expire.
+      if (a.address === focusedT && remaining <= WARN) {
+        const m = Math.max(1, Math.ceil(remaining / 60000));
+        if (this.inFlight.has(c.session)) pill = { text: "Refreshing cache…", level: "info" };
+        else if ((a.status === "idle" || a.status === "done") && this.pinged[c.session] !== c.expires) {
+          if (!(await boxReady(a.address))) pill = { text: `Cache expires in ${m}m · your draft blocks the refresh`, level: "warn" };
+          else if (remaining > lead) pill = { text: `Refreshing cache in ~${Math.max(1, Math.ceil((remaining - lead) / 60000))}m · hold typing`, level: "info" };
+          else pill = { text: "Refreshing cache…", level: "info" };
+        }
+      }
       if (remaining > lead) { skip(a.address, `waiting: ${Math.round((remaining - lead) / 60000)} min to the ping`); continue; }
       if (this.pinged[c.session] === c.expires || this.inFlight.has(c.session)) { skip(a.address, "already pinged for this expiry"); continue; }
       // idle, or done = finished while you weren't looking (unread). A done one is pinged too, and its
@@ -139,7 +202,7 @@ export default class Runner {
       if ((asking[a.address] ?? 0) > 0) { skip(a.address, "waiting in the question dialog"); continue; }
       if (await endsWithQuestion(c)) { skip(a.address, "last reply asks a question"); continue; }
       if (await endedSince(c)) { skip(a.address, "Claude exited"); continue; } // SessionEnd marker: a shell now
-      if (!(await this.promptReady(a.address))) { skip(a.address, "input box has a draft (or no box)"); continue; }
+      if (!(await boxReady(a.address))) { skip(a.address, "input box has a draft (or no box)"); continue; }
       skip(a.address, "pinging");
       // Each ping on its own task, so one send waiting for a draft doesn't hold up the others. One
       // attempt per expiry, except a send that was clearly refused (nothing typed): that retries next tick.
@@ -151,7 +214,10 @@ export default class Runner {
         finally { this.inFlight.delete(c.session); }
       });
     }
-    setShared(`${KEY}.why`, { at: Date.now(), ...why });
+    this.setWhy(why);
+    this.setPill(pill, cx);
+    // Only when it changed: each setShared redraws every mod in the window.
+    if (JSON.stringify(left) !== JSON.stringify(shared(`${KEY}.left`) ?? {})) setShared(`${KEY}.left`, left);
   }
 
   // Safe to type: Claude's input box is there (not a picker, dialog or shell) and holds nothing the
@@ -194,25 +260,22 @@ export default class Runner {
     } catch {}
     const ok = result === "sent";
     if (result === "refused") await exec("hc", ["label", terminal, `herdr.seen=${before ?? turn}`], { timeout: 10000 }).catch(() => null);
-    // You sent a message while the send waited for your draft: your turn and the ping's both ran, so the
-    // turn is past turn+1. Put the label back so your reply still brings its sound and toast.
     if (ok) {
-      try {
-        const after = JSON.parse((await exec("hc", ["get", terminal, "--json"], { timeout: 10000 })).stdout);
-        if ((after.turn ?? turn) > turn + 1) await exec("hc", ["label", terminal, `herdr.seen=${before ?? turn}`], { timeout: 10000 }).catch(() => null);
-      } catch {}
-      if (unread && before !== null) {
-        // Wait (up to ~3 min) until the ping's turn has started and finished: turn past `turn`, not working.
-        const get = async () => JSON.parse((await exec("hc", ["get", terminal, "--json"], { timeout: 10000 }).catch(() => ({ stdout: "{}" }))).stdout || "{}");
-        let now = {};
-        for (let i = 0; i < 120; i++) {
-          now = await get();
-          if ((now.turn ?? 0) > turn && now.status?.state !== "working") break;
-          await exec("hc", ["wait", terminal, "--timeout", "2"], { timeout: 10000 }).catch(() => null); // ≤2 s pause
-        }
-        // Only if the ping's own turn is the latest (nothing of yours ran meanwhile): else leave the label.
-        if (now.turn === turn + 1 && now.status?.state !== "working") await exec("hc", ["label", terminal, `herdr.seen=${before}`], { timeout: 10000 }).catch(() => null);
+      // Wait (up to ~4 min) until the ping's turn has started and finished: turn past `turn`, not working.
+      // Right after `hc send` the turn hasn't moved yet, so the label can only be judged after this.
+      const get = async () => JSON.parse((await exec("hc", ["get", terminal, "--json"], { timeout: 10000 }).catch(() => ({ stdout: "{}" }))).stdout || "{}");
+      let now = {};
+      for (let i = 0; i < 120; i++) {
+        now = await get();
+        if ((now.turn ?? 0) > turn && now.status?.state !== "working") break;
+        await exec("hc", ["wait", terminal, "--timeout", "2"], { timeout: 10000 }).catch(() => null); // ≤2 s pause
       }
+      const settled = now.status?.state !== "working";
+      // You sent a message while the send waited for your draft: your turn and the ping's both ran (turn past
+      // turn+1). Put the label back so your reply still brings its sound and toast.
+      if ((now.turn ?? 0) > turn + 1) await exec("hc", ["label", terminal, `herdr.seen=${before ?? turn}`], { timeout: 10000 }).catch(() => null);
+      // Was unread (done) and only the ping's turn ran: back to the old label, so it shows done/unread again.
+      else if (unread && before !== null && now.turn === turn + 1 && settled) await exec("hc", ["label", terminal, `herdr.seen=${before}`], { timeout: 10000 }).catch(() => null);
       // Shared "session-cache-refresh.pinged" { terminal: ms } (last hour): agent lists can show that it was
       // refreshed (project-tags makes the row glow).
       const recent = Object.entries(shared(`${KEY}.pinged`) ?? {}).filter(([, t]) => Date.now() - t < 3600000);
@@ -222,7 +285,19 @@ export default class Runner {
     return result;
   }
 
+  // The pill (this floating block's only content; nothing when null). Redrawn only when its text changes.
+  setPill(pill, cx) {
+    if (JSON.stringify(pill) === JSON.stringify(this.pill ?? null)) return;
+    this.pill = pill;
+    cx.notify();
+  }
+
   render() {
-    return div();
+    const p = this.pill;
+    if (!p) return div();
+    const t = theme(), color = p.level === "warn" ? t.blocked : "#8b6cff";
+    return h_flex().id("scr-pill").gap(6).items_center().px(10).h(24).text_size(12).text_color(t.foreground)
+      .child(svg("mods/workspace-chrome/clock.svg").size(11).text_color(color))
+      .child(div().child(p.text));
   }
 }

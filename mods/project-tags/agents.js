@@ -278,23 +278,38 @@ export default class Agents {
   // expired (a message then re-reads the whole context at full price).
   // Kept warm (session-cache-refresh pings it before it expires): the minutes in a steady purple and a clock
   // waving through colors (a still purple clock while Herdr isn't the active window).
-  // Left-click: keep warm on/off. Right-click: session-cache-refresh's menu (keep warm, work hours, ping).
+  // Left-click: cycle off -> until -> extend -> ∞. Right-click: session-cache-refresh's menu
+  // (this session's rule: until a time or extend ×N; the default time; ping).
   cacheTimer(t, a, now, name) {
     const c = this.caches[a.address], left = c.expires - now;
-    const warm = left > 0, mins = Math.ceil(left / 60000);
-    const kept = Boolean(c.session && shared("session-cache-refresh")?.warm?.[c.session]);
+    const warm = left > 0;
+    const rule = c.session ? shared("session-cache-refresh")?.warm?.[c.session] : null, kept = Boolean(rule);
+    // { until } | { extends } | { infinite } (or true from an older left-click: ∞)
     const pingedAt = (shared("session-cache-refresh.pinged") ?? {})[a.address];
     const glowing = Boolean(pingedAt && now - pingedAt < GLOW_MS); // just refreshed: the clock gets a halo
     const clock = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+    const ruleText = typeof rule?.until === "number" ? `until ${clock(rule.until)}` : typeof rule?.extends === "number" ? `×${rule.extends} after your last message` : "∞ (up to 18 h after your last message)";
     const k = (n) => (n >= 1000 ? `${Math.round(n / 1000)}K` : String(n));
     const ttl = c.ttl === "5m" ? 300000 : 3600000, share = Math.max(0, Math.min(1, left / ttl));
     const STEPS = ["#d9534f", "#e3814f", "#d9b33a", "#9cc24a", "#3fae6a"]; // red, orange, yellow, light green, green
     const color = kept && warm ? "#8b6cff" : warm ? STEPS[Math.min(4, Math.floor(share * 5))] : t.dim;
+    // The text by the clock: the cache's minutes left; kept warm "until": the stop time ("17:00"); kept
+    // warm "extend ×N": how long it stays warm = the cache's time left + each ping left adds a TTL minus the
+    // lead (the runner publishes the pings left in shared "session-cache-refresh.left").
+    const dur = (ms) => { const m = Math.max(1, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)}h` : `${m}m`; };
+    let label = dur(left);
+    if (kept && typeof rule?.until === "number") label = clock(rule.until);
+    else if (kept && typeof rule?.extends !== "number") label = "∞";
+    else if (kept) {
+      const pingsLeft = (shared("session-cache-refresh.left") ?? {})[c.session] ?? rule.extends;
+      const lead = Math.min(shared("session-cache-refresh")?.config?.lead ?? 4, (ttl / 60000) * 0.4) * 60000;
+      label = dur(left + pingsLeft * (ttl - lead));
+    }
     const tip = (warm
       ? `Prompt cache (${c.ttl ?? "?"}) expires at ${clock(c.expires)}${c.recache ? ` · until then a message re-reads ${k(c.recache)} tokens from cache` : ""}`
       : `Prompt cache expired at ${clock(c.expires)}${c.recache ? ` · a message now re-reads ${k(c.recache)} tokens at full price` : ""}`)
-      + (kept ? (warm ? " · kept warm in work hours" : " · kept warm (expired: not revived)") : "")
-      + " · click: keep warm on/off · right-click: keep warm & work hours";
+      + (kept ? (warm ? ` · kept warm ${ruleText}` : " · kept warm (expired: not revived)") : "")
+      + " · click: off → until → extend → ∞ · right-click: keep-warm rule";
     return h_flex().id(`cache-${a.address}`).flex_none().gap(3).items_center().justify_end().text_size(11).cursor_pointer()
       .text_color(color).opacity(kept && warm ? 0.9 : warm ? 0.75 : 0.45)
       .tooltip(tip)
@@ -302,15 +317,23 @@ export default class Agents {
       .on_click((_e, cx) => {
         cx.stop_propagation();
         if (!c.session) return;
-        const st = shared("session-cache-refresh") ?? {}, w = { ...(st.warm ?? {}) };
-        if (w[c.session]) delete w[c.session]; else w[c.session] = true;
+        // Cycle off -> until -> extend -> ∞ -> off (session-cache-refresh's core.js cycleRule(), copied: mods
+        // can't import each other). Until: today at the default time, or 2 h from now once that has passed.
+        const st = shared("session-cache-refresh") ?? {}, w = { ...(st.warm ?? {}) }, cfg = st.config ?? {}, r = w[c.session];
+        const mode = !r ? "off" : typeof r.until === "number" ? "until" : typeof r.extends === "number" ? "extend" : "infinite";
+        if (mode === "off") {
+          const d = new Date(), at = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, cfg.end ?? 17 * 60).getTime();
+          w[c.session] = { until: at > Date.now() ? at : Date.now() + 2 * 3600000 };
+        } else if (mode === "until") w[c.session] = { extends: cfg.extends ?? 4 };
+        else if (mode === "extend") w[c.session] = { infinite: true };
+        else delete w[c.session];
         setShared("session-cache-refresh", { ...st, warm: w });
       })
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
-        openOverlay({ mod: "session-cache-refresh", kind: "popup", width: 320, height: 290, props: { part: "menu", terminal: a.address, session: c.session ?? null, label: name } });
+        openOverlay({ mod: "session-cache-refresh", kind: "popup", width: 340, height: 510, props: { part: "menu", terminal: a.address, session: c.session ?? null, label: name } });
       })
-      .when(warm, (el) => el.child(div().child(mins >= 60 ? "1h" : `${mins}m`)))
+      .when(warm, (el) => el.child(div().child(label)))
       // Animated only while Herdr is the active window: otherwise a still purple clock (no redraws while
       // you work elsewhere). window() is live data, so this re-renders when focus changes.
       .child(((icon) => (glowing ? refreshHalo(a.address, icon) : icon))(kept && warm

@@ -124,7 +124,20 @@
                   "lone": true
                 }
               },
-              "min": 240
+              "min": 240,
+              "floating": [
+                {
+                  "id": "session-cache-refresh",
+                  "content": {
+                    "mod": "session-cache-refresh",
+                    "props": {
+                      "part": "runner"
+                    }
+                  },
+                  "edge": "bottom",
+                  "align": "center"
+                }
+              ]
             },
             {
               "id": "panel",
@@ -218,17 +231,6 @@
         "mod": "persistent-session",
         "props": {
           "part": "restore"
-        }
-      },
-      "edge": "bottom",
-      "align": "start"
-    },
-    {
-      "id": "session-cache-refresh",
-      "content": {
-        "mod": "session-cache-refresh",
-        "props": {
-          "part": "runner"
         }
       },
       "edge": "bottom",
