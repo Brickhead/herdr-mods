@@ -186,7 +186,6 @@ export default class Agents {
     // Claude Code subagents per agent (badge, tooltip), from the files Claude writes (scan.js).
     this.claudeSubs = {}; // address -> its Claude subagents, newest first [{ description, finished, file, ... }]
     this.subsOpen = new Set(); // agents whose subagent list is dropped down
-    if (!checking()) { this.scanSubs(cx); cx.timer.every(4000, (cx) => this.scanSubs(cx)); }
     // Refresh glow: while a row glows (session-cache-refresh just pinged it), redraw once a second so the
     // glow ends on time; otherwise nothing.
     cx.timer.every(1000, (cx) => {
@@ -195,8 +194,22 @@ export default class Agents {
       if (glowing || this.wasGlowing) cx.notify();
       this.wasGlowing = glowing;
     });
-    // Prompt-cache expiry for the row timers (paused while the window is hidden).
-    if (!checking()) { this.scanCaches(cx); cx.timer.every(15000, (cx) => this.scanCaches(cx)); }
+    // Subagents (every 4 s) and prompt-cache expiry for the row timers (every 15 s), both paused while the
+    // window is hidden. A 2 s check rescans both at once when it shows again: otherwise a row keeps the
+    // expiry from before it was hidden, and a kept-warm session pinged meanwhile looks expired (its purple
+    // gone) until the next scan.
+    if (!checking()) {
+      this.scanSubs(cx); this.scanCaches(cx);
+      this.lastScan = { subs: Date.now(), caches: Date.now() };
+      this.wasVisible = window()?.visible !== false;
+      cx.timer.every(2000, (cx) => {
+        const visible = window()?.visible !== false, back = visible && !this.wasVisible, now = Date.now();
+        this.wasVisible = visible;
+        if (!visible) return;
+        if (back || now - this.lastScan.subs >= 4000) { this.lastScan.subs = now; this.scanSubs(cx); }
+        if (back || now - this.lastScan.caches >= 15000) { this.lastScan.caches = now; this.scanCaches(cx); }
+      });
+    }
   }
 
   scanSubs(cx) {
