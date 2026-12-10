@@ -5,7 +5,10 @@
 - `project-tags`: agents grouped by project, everywhere. Parts by `props.part`: none = agents list (null props, so
   its localStorage is `data/project-tags/store.json`; `{sortMenu}` = its sort popup), `"tabs"` = tab bar,
   `"pane"` = pane header, `"picker"` = project picker popup `{terminal}`, `"menu"` = agent right-click popup
-  `{terminal}`. `main.js` dispatches; parts are plain classes (not `extends View`) in agents/tabs/pane/picker/menu.js;
+  `{terminal}`, `"usage"` = token usage by project (a tab named "Usage"; chart button in the Agents header, palette).
+  Usage reads ~/.claude/projects + ~/.claude/archive transcripts (usage.js; list via one powershell Get-ChildItem,
+  fs has no stat), cache `data/project-tags/usage.json`; cost = API list prices hardcoded in usage.js PRICE (update
+  when models change). `main.js` dispatches; parts are plain classes (not `extends View`) in agents/tabs/pane/picker/menu.js;
   `core.js` holds shared colors (no mutable state: module scope is shared by every copy). Only the tabs part calls
   `nextCommand()` (`project-tags.close-tab`).
 - `files-searchable`: Files panel as a searchable picker; `{menu: absPath}` = its right-click popup (Show in

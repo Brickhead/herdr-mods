@@ -15,6 +15,7 @@ One mod, several parts. Each block or popup picks its part with `props.part`:
 | `"pane"` | tab block's `pane.header` | Pane header: program icon, name, project chip, folder, status, split / zoom / close. |
 | `"picker"` | popup `{terminal}` | Pick or type a project for a terminal; "From folder" removes the tag. |
 | `"menu"` | popup `{terminal}` | Agent right-click menu: start new session with same tag, fork session (Claude), change project, open recent files, copy Claude session ID, close session. |
+| `"usage"` | a tab | Token usage by project: totals per project, a per-day chart stacked by project, a project's sessions. |
 
 Layout example:
 
@@ -46,6 +47,21 @@ need the agents list in the layout, because it works out each agent's project.
   status line, else the transcript's last reply time and TTL (`cache.js`).
 - **Waiting on a question** ([form-questions](../form-questions/README.md)): a pulsing **?** replaces
   the working spinner on the agent's row, tab pill and pane header.
+- **Token usage by project:** the chart button in the Agents header (or the palette's *Token usage by
+  project*) opens a **Usage** tab: a line per project with its running total over the range, so each line
+  only goes up. Metric: API-equivalent **Cost** (Anthropic list prices; a subscription doesn't pay these,
+  but they weigh input, cache and output fairly), **Tokens** (cache reads included) or **Output** tokens;
+  range 7 / 30 / 90 days or All. The **Projects** button (top right) opens a dropdown: search, tick one or
+  several projects to show only those (shown as chips under the header, × to unpick), hide a project
+  (eye; hidden ones are listed at the bottom, click to show again), or delete a project's usage for good
+  (trash, asks first). Delete only forgets the usage: the sessions' ids go in `usage.json`'s `deleted` and
+  are never counted again; their transcripts stay. New sessions in that project still count. A single
+  session can be deleted the same way from the sessions list (one project picked). Point at the chart: the nearest line within 14 px snaps (thicker, others fade) with its
+  total up to that day; elsewhere every line's total for the day under the pointer. With one project picked, its
+  sessions are listed, biggest first. A session counts toward its tag (`data/project-tags/sessions.json`),
+  else its folder's repo; subagents count toward their session. Deleted, archived or cleaned-up
+  transcripts stay counted: their rows are kept in `data/project-tags/usage.json`, and the agents list
+  records new transcripts every 10 minutes.
 - **Closing a tab** with the ×, `ctrl-shift-w` or the tab menu asks first.
 - The Editor panel button shows only when the layout has an `editor` block.
 
@@ -73,6 +89,9 @@ In [keys.json](keys.json): merge it into your `~/.config/herdr-app/keys.json`.
 - `main.js` picks the part.
 - `agents.js`, `tabs.js`, `pane.js`, `picker.js`, `menu.js` are the parts (plain classes, not `View`s).
 - `scan.js` reads Claude's subagent files (identical copy of claude-subagents' `scan.js`).
+- `usage.js` reads Claude Code's transcripts into per-reply rows (deduplicated by message id), cached in
+  `data/project-tags/usage.json` so only changed files are read again and spend stays counted after
+  Claude Code deletes old transcripts; `usagepanel.js` draws the usage part.
 - `cache.js` works out each session's prompt-cache expiry; `tagstore.js` keeps project tags per session.
 - `core.js` holds the shared colors. Keep it free of mutable state: module scope is shared by every copy.
 - `*.svg` icons.

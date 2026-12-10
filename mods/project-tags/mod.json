@@ -1,1 +1,8 @@
-{ "place": "none", "title": "Project tags", "overlay": { "width": 260, "height": 290 } }
+{
+  "place": "none",
+  "title": "Project tags",
+  "overlay": { "width": 260, "height": 290 },
+  "palette": [
+    { "title": "Token usage by project", "command": "tab.new", "args": { "name": "Usage", "mod": "project-tags", "props": { "part": "usage" } }, "words": "tokens cost spend claude projects chart" }
+  ]
+}

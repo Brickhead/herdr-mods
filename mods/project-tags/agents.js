@@ -13,6 +13,7 @@ import { agents, terminals, panes, focused, spaces, run, theme, shared, setShare
 import { MARK, PALETTE, asking, askMark } from "./core.js";
 import { claudeSessions, subagents } from "./scan.js";
 import { cacheInfo } from "./cache.js";
+import { refresh as refreshUsage } from "./usage.js";
 import { loadTags, saveTags, tagsDirty, renameTag, currentSessions } from "./tagstore.js";
 
 // Project colors (same table in the pane part, the tab bar, the picker).
@@ -180,6 +181,12 @@ export default class Agents {
     this.dead = [];
     this.hoverGroup = null;
     cx.timer.every(30000, (cx) => cx.notify());
+    // Token usage (usage.js): record transcripts every 10 minutes, so a session deleted before anyone
+    // opened the Usage tab still counts. Unchanged files cost one directory listing.
+    if (!checking()) {
+      cx.spawn(async () => { try { await refreshUsage(); } catch {} });
+      cx.timer.every(600000, (cx) => cx.spawn(async () => { try { await refreshUsage(); } catch {} }));
+    }
     cx.timer.every(400, (cx) => this.checkLaunch(cx));
     // Look at folders again now and then (a repo made or moved).
     cx.timer.every(120000, (cx) => { this.repo = {}; cx.notify(); });
@@ -1019,6 +1026,17 @@ export default class Agents {
                 .tooltip(`Sort agents: ${sort.label}`)
                 .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)),
             )
+            // Token usage by project (the usage part, in a tab named "Usage"; goes to it when open).
+            .child(div().id("ag-usage").text_color(t.dim).cursor_pointer()
+              .hover((s) => s.text_color(t.foreground))
+              .on_click(() => {
+                const tabs = new Set(spaces().flatMap((s) => s.tabs).filter((x) => x.name === "Usage").map((x) => x.id));
+                const open = panes().find((p) => p.mod === "project-tags" && tabs.has(p.tab));
+                if (open) run("pane.focus", { pane: open.pane });
+                else run("tab.new", { name: "Usage", mod: "project-tags", props: { part: "usage" } });
+              })
+              .tooltip("Token usage by project")
+              .child(svg("mods/project-tags/chart.svg").size(14)))
             // Session archive (the persistent-session mod): archived Claude sessions, searchable.
             .child(div().id("ag-archive").text_color(t.dim).cursor_pointer()
               .hover((s) => s.text_color(t.foreground))
