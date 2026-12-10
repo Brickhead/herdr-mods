@@ -11,11 +11,25 @@ import * as fs from "fs/promises";
 
 const fromTranscript = new Map(); // session id -> { key: updated, info }
 
+
+// Claude Code doesn't always run the status line after a turn's last reply, so its expires_at can be
+// a turn old (seen: a timer at 39m minutes after a reply). Herdr's agent status is fresh: an agent that
+// is working keeps its cache warm, and one that stopped did so (since) right after its last request.
+// Only for sessions whose status line has a prompt_cache, i.e. that sent a request in this run; a just
+// resumed session (transcript fallback) went idle without one.
+function turnFloor(info, agent, now = Date.now()) {
+  if (!info || !agent || (info.ttl !== "1h" && info.ttl !== "5m")) return info;
+  const ttl = info.ttl === "1h" ? 3600000 : 300000;
+  const last = agent.status === "working" ? now : agent.since;
+  return last && last + ttl > info.expires ? { ...info, expires: last + ttl } : info;
+}
+
 // { expires (ms), ttl, recache (tokens a cold resume re-reads) } or null when unknown.
-export async function cacheInfo(s) {
+// agent: the Herdr agent running the session (agents()), to correct a stale status line.
+export async function cacheInfo(s, agent = null) {
   if (!s) return null;
   const c = s.cache;
-  if (c?.expires_at) return { expires: c.expires_at * 1000, ttl: c.ttl ?? null, recache: c.recache_tokens_if_cold ?? null };
+  if (c?.expires_at) return turnFloor({ expires: c.expires_at * 1000, ttl: c.ttl ?? null, recache: c.recache_tokens_if_cold ?? null }, agent);
   if (!s.transcript) return null;
   const seen = fromTranscript.get(s.id);
   if (seen && seen.key === s.updated) return seen.info;

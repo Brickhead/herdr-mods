@@ -8,7 +8,7 @@
 //
 // Module scope on purpose: the transcript fallback is read once per status-file change, shared by copies.
 
-import { appHome } from "herdr";
+import { appHome, agents } from "herdr";
 import * as fs from "fs/promises";
 
 const fromTranscript = new Map(); // session id -> { key: updated, info }
@@ -30,15 +30,27 @@ export async function expiries(only = null) {
   const out = {};
   for (const [terminal, j] of Object.entries(best)) {
     if (only && !only.has(j.session_id)) continue;
-    const info = await cacheOf(j);
+    const info = await cacheOf(j, agents().find((x) => x.address === terminal));
     if (info) out[terminal] = { session: j.session_id, expires: info.expires, ttl: info.ttl, transcript: j.raw?.transcript_path ?? null, updated: j.updated ?? 0 };
   }
   return out;
 }
 
-async function cacheOf(j) {
+// Claude Code doesn't always run the status line after a turn's last reply, so its expires_at can be
+// a turn old (seen: a timer at 39m minutes after a reply). Herdr's agent status is fresh: an agent that
+// is working keeps its cache warm, and one that stopped did so (since) right after its last request.
+// Only for sessions whose status line has a prompt_cache, i.e. that sent a request in this run; a just
+// resumed session (transcript fallback) went idle without one.
+function turnFloor(info, agent, now = Date.now()) {
+  if (!info || !agent || (info.ttl !== "1h" && info.ttl !== "5m")) return info;
+  const ttl = info.ttl === "1h" ? 3600000 : 300000;
+  const last = agent.status === "working" ? now : agent.since;
+  return last && last + ttl > info.expires ? { ...info, expires: last + ttl } : info;
+}
+
+async function cacheOf(j, agent) {
   const c = j.raw?.prompt_cache;
-  if (c?.expires_at) return { expires: c.expires_at * 1000, ttl: c.ttl ?? null };
+  if (c?.expires_at) return turnFloor({ expires: c.expires_at * 1000, ttl: c.ttl ?? null }, agent);
   const transcript = j.raw?.transcript_path;
   if (!transcript) return null;
   const seen = fromTranscript.get(j.session_id);

@@ -248,7 +248,7 @@ export default class Agents {
         const sessions = await claudeSessions(), caches = {};
         for (const a of agents()) {
           if (a.address.includes("/") || !sessions[a.address]) continue;
-          const c = await cacheInfo(sessions[a.address]);
+          const c = await cacheInfo(sessions[a.address], a);
           if (c) caches[a.address] = { ...c, session: sessions[a.address].id, transcript: sessions[a.address].transcript ?? null };
         }
         const cacheKey = JSON.stringify(caches);
