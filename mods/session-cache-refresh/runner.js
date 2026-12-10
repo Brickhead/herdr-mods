@@ -6,7 +6,7 @@
 //   the session's own rule allows it (before its "until" time, or fewer than N pings since your last message); the session is marked warm; it's Claude and its cache is still warm (never
 //   revives an expired one) and expires within `lead` minutes (at most 40% of the TTL); this expiry wasn't
 //   tried yet (one attempt each); the agent is idle (not working, blocked or done = unseen news); it isn't
-//   waiting in the form-questions dialog; its last reply doesn't end with a question; and its screen shows
+//   waiting in the form-questions dialog; and its screen shows
 //   the input box (not a picker or dialog), empty or with only Claude's suggestion in it (box.ps1).
 // Before typing, the terminal's `herdr.seen` label is set to the next turn, so the ping's reply doesn't
 // count as unseen news ("finished" sound and toast). If the send fails, the label goes back. A send waits
@@ -26,36 +26,6 @@ const TEST_LEAD_MIN = null;
 const HEARTBEAT = 60000; // menu.js warns after 3 missed beats
 const WARN = 5 * 60000; // the pill shows for the session you're viewing when its cache expires within this
 const STALE = 7 * 86400000; // a kept-warm session whose status file is this old (or gone) is forgotten
-
-// Whether the agent's last reply asks something (from its transcript). Read once per cache expiry: the
-// expiry only moves when a new request is made, which is also when a new reply can appear.
-const lastAsk = new Map(); // session -> { expires, asks }
-async function endsWithQuestion(c) {
-  if (!c.transcript) return false;
-  const seen = lastAsk.get(c.session);
-  if (seen && seen.expires === c.expires) return seen.asks;
-  let text;
-  try { text = await fs.readFile(c.transcript, "utf8"); } catch { return false; }
-  let asks = false;
-  let end = text.length;
-  for (let n = 0; end > 0 && n < 50; n++) {
-    const i = text.lastIndexOf('"type":"assistant"', end);
-    if (i < 0) break;
-    const a = text.lastIndexOf("\n", i) + 1, b = text.indexOf("\n", i);
-    end = a - 1;
-    let j;
-    try { j = JSON.parse(text.slice(a, b < 0 ? text.length : b)); } catch { continue; }
-    const content = j.message?.content;
-    const parts = Array.isArray(content) ? content.filter((c) => c.type === "text").map((c) => c.text) : typeof content === "string" ? [content] : [];
-    const reply = parts.join("\n").trim();
-    if (!reply) continue; // a tool call; look further back for the words
-    const tail = reply.split(/\n\s*\n/).pop().trim();
-    asks = /\?\s*[*_`)\]]*\s*$/.test(tail) || /^(shall|should|want me|do you want|would you|can i|may i|ok to)\b/i.test(tail);
-    break;
-  }
-  lastAsk.set(c.session, { expires: c.expires, asks });
-  return asks;
-}
 
 // A SessionEnd marker newer than the session's last status: Claude has exited in that terminal.
 // (persistent-session's hook writes persistent-session/ended/<id>.json; without it this finds nothing.)
@@ -200,7 +170,6 @@ export default class Runner {
       // unread mark is put back once the ping's reply is in (ping()).
       if (a.status !== "idle" && a.status !== "done") { skip(a.address, `agent is ${a.status}`); continue; }
       if ((asking[a.address] ?? 0) > 0) { skip(a.address, "waiting in the question dialog"); continue; }
-      if (await endsWithQuestion(c)) { skip(a.address, "last reply asks a question"); continue; }
       if (await endedSince(c)) { skip(a.address, "Claude exited"); continue; } // SessionEnd marker: a shell now
       if (!(await boxReady(a.address))) { skip(a.address, "input box has a draft (or no box)"); continue; }
       skip(a.address, "pinging");

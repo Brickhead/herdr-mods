@@ -43,7 +43,6 @@ Only when all of these hold:
 - the agent is idle or `done` (finished while you weren't looking): not working, not waiting on a
   permission prompt (`blocked`), and not waiting in the [form-questions](../form-questions/README.md) dialog.
   A `done` session gets its unread mark back once the ping's reply is in, so you still notice its result;
-- its last reply doesn't end with a question;
 - Claude's input box is showing (not a picker, dialog or shell) and holds nothing you typed. Your draft
   and Claude's suggestion look the same in plain screen text, so `box.ps1` reads the box **with styling**
   (`hc attach --observe`, watch-only): suggestions and placeholders are drawn dim (or in the theme's subtle
