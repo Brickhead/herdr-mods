@@ -17,7 +17,7 @@ const METRICS = [
   { id: "tokens", label: "Tokens", col: 2 },
   { id: "output", label: "Output", col: 3 },
 ];
-const RANGES = [{ id: 7, label: "7 days" }, { id: 30, label: "30 days" }, { id: 90, label: "90 days" }, { id: 0, label: "All" }];
+const RANGES = [{ id: 1, label: "Today" }, { id: 7, label: "7 days" }, { id: 30, label: "30 days" }, { id: 90, label: "90 days" }, { id: 0, label: "All" }];
 const MAX_LINES = 8;
 
 // Categorical palette for projects without a color of their own (fixed order, by all-time cost rank).
@@ -48,6 +48,7 @@ function prepare(list) {
 const WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const dayLabel = (ms) => { const d = new Date(ms); return `${d.getDate()} ${MONTH[d.getMonth()]}`; };
+const clock = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:00`; };
 const dayLong = (ms) => { const d = new Date(ms); return `${WEEK[d.getDay()]} ${d.getDate()} ${MONTH[d.getMonth()]} ${d.getFullYear()}`; };
 
 function fmt(metric, v) {
@@ -140,8 +141,11 @@ export default class Usage {
     let first = today;
     if (this.range) first = today - (this.range - 1) * DAY;
     else for (const s of this.list) for (const x of s.pts) if (x[0] < first) first = x[0];
+    // Today: one point per hour so far (each holds everything up to the end of that hour); else per day.
+    const hourly = this.range === 1;
     const days = [];
-    for (let d = first; d <= today; d = dayStart(d + DAY * 1.5)) days.push(d);
+    if (hourly) for (let h = 0; h <= Math.floor((Date.now() - today) / 3600000); h++) days.push(today + (h + 1) * 3600000);
+    else for (let d = first; d <= today; d = dayStart(d + DAY * 1.5)) days.push(d);
     const index = new Map(days.map((d, i) => [d, i]));
     const projects = new Map(); // name -> { value, cost, sessions, tagged, days[] }
     const sess = [];
@@ -150,9 +154,10 @@ export default class Usage {
       for (let k = 0; k < s.pts.length; k++) {
         const x = s.pts[k];
         if (x[0] < first) continue;
-        const i = index.get(x[0]);
-        if (i === undefined) continue;
-        const v = x[col], r = s.rows[k];
+        const r = s.rows[k];
+        const i = hourly ? Math.floor((r[1] - today) / 3600000) : index.get(x[0]);
+        if (i === undefined || i < 0 || i >= days.length) continue;
+        const v = x[col];
         let p = projects.get(s.project);
         if (!p) projects.set(s.project, (p = { name: s.project, value: 0, cost: 0, sessions: 0, tagged: 0, days: new Array(days.length).fill(0) }));
         p.value += v; p.cost += x[1]; p.days[i] += v;
@@ -183,7 +188,7 @@ export default class Usage {
       e.cost += s.cost;
     }
     const every = [...ever.values()].sort((a, b) => b.cost - a.cost);
-    return { days, ranked, all, shown, every, sess: sess.filter((x) => !this.hidden.has(x.project)), total };
+    return { days, hourly, ranked, all, shown, every, sess: sess.filter((x) => !this.hidden.has(x.project)), total };
   }
 
   hide(name, on) {
@@ -359,7 +364,7 @@ export default class Usage {
       card = v_flex().absolute().w(W).left(x + 14 + W > plot ? Math.max(0, x - 14 - W) : x + 14)
         .top(snapped ? Math.max(0, Math.min(H - 70, yAt(snapped.cum[i]) - 34)) : 4)
         .p(8).gap(3).rounded(7).bg(t.popover).border(1).border_color(t.border).text_size(11.5)
-        .child(div().text_color(t.dim).child(`Up to ${dayLong(data.days[i])}`))
+        .child(div().text_color(t.dim).child(data.hourly ? (i === data.days.length - 1 ? "Today, up to now" : `Today, up to ${clock(data.days[i])}`) : `Up to ${dayLong(data.days[i])}`))
         .children(rows.map((p) => h_flex().gap(7).items_center()
           .child(div().size(8).flex_none().rounded(4).bg(color(p.name)))
           .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(p.name))
@@ -388,7 +393,7 @@ export default class Usage {
           .when(Boolean(card), (el) => el.child(card))))
       .child(div().w(axis + plot).relative().h(14).children(data.days.map((d, i) => (i % every !== 0 || n - 1 - i < every) && i !== n - 1 ? null
         : div().absolute().top(0).left(axis + Math.min(plot - 44, Math.max(0, xAt(i) - 22))).w(44)
-          .text_size(10.5).text_color(t.dim).whitespace_nowrap().child(dayLabel(d))).filter(Boolean)))
+          .text_size(10.5).text_color(t.dim).whitespace_nowrap().child(data.hourly ? (i === n - 1 ? "now" : clock(d)) : dayLabel(d))).filter(Boolean)))
       .when(data.shown.length > MAX_LINES, (el) => el.child(div().pl(axis).text_size(11).text_color(t.dim)
         .child(`Showing the ${MAX_LINES} biggest of ${data.shown.length}; pick projects above to compare others.`)));
   }
@@ -450,7 +455,7 @@ export default class Usage {
       .child(h_flex().gap(12).items_center().flex_wrap()
         .child(v_flex().flex_1().min_w(200)
           .child(div().text_size(16).font_semibold().text_color(t.foreground).child("Usage by project"))
-          .child(div().text_size(11.5).text_color(t.dim).child(`${label}, running total over ${this.range ? `the last ${range}` : "all recorded days"}. From Claude Code transcripts; cost at API list prices.`)))
+          .child(div().text_size(11.5).text_color(t.dim).child(`${label}, running total over ${this.range === 1 ? "today, by hour" : this.range ? `the last ${range}` : "all recorded days"}. From Claude Code transcripts; cost at API list prices.`)))
         .child(this.seg(t, METRICS, this.metric, (id) => (this.metric = id)))
         .child(this.seg(t, RANGES, this.range, (id) => (this.range = id)))
         .child(div().id("usage-reload").size(28).flex().items_center().justify_center().rounded(6).cursor_pointer()

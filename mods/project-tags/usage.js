@@ -19,7 +19,7 @@ import * as fs from "fs/promises";
 import { loadTags } from "./tagstore.js";
 
 const cacheFile = () => `${appHome()}/data/project-tags/usage.json`;
-const st = { files: null, deleted: null, text: null, scanning: null, repo: new Map(), scannedAt: 0, version: 0 };
+const st = { files: null, deleted: null, text: null, scanning: null, repo: new Map(), scannedAt: 0, scanStarted: 0, version: 0 };
 
 // $ per million tokens: [input, output, cache read]. Cache writes: 1.25x input (5 min), 2x input (1 h).
 // Anthropic API list prices; a subscription doesn't pay these, so the panel says "API-equivalent".
@@ -140,9 +140,12 @@ async function readTranscript(f, old) {
 }
 
 // Rescans changed transcripts; at most one scan at a time, shared by copies.
+// A scan cut off by a mod reload (its task stops mid-await) never settles; one older than 2 minutes
+// is taken for dead, else every later refresh would wait on it forever.
 export function refresh() {
-  if (st.scanning) return st.scanning;
-  st.scanning = (async () => {
+  if (st.scanning && Date.now() - st.scanStarted < 120000) return st.scanning;
+  st.scanStarted = Date.now();
+  const scan = (st.scanning = (async () => {
     try {
       await loadCache();
       const list = await listFiles();
@@ -155,12 +158,13 @@ export function refresh() {
       }
       if (changed) await saveCache().catch(() => {});
       st.scannedAt = Date.now();
-    } finally { st.scanning = null; }
-  })();
-  return st.scanning;
+    } finally { if (st.scanning === scan) st.scanning = null; }
+  })());
+  return scan;
 }
 
-export const scanning = () => Boolean(st.scanning);
+const live = () => Boolean(st.scanning) && Date.now() - st.scanStarted < 120000;
+export const scanning = live;
 export const scannedAt = () => st.scannedAt;
 
 // The repo name of a folder (cached; null while unknown).
@@ -213,7 +217,7 @@ export async function sessions() {
 // Deletes sessions' usage for good: their rows go, and the ids are remembered in usage.json's
 // "deleted" so the transcripts (left where they are) are never counted again.
 export async function forget(ids) {
-  if (st.scanning) await st.scanning.catch(() => {});
+  if (live()) await st.scanning.catch(() => {});
   await loadCache();
   const set = new Set(ids);
   for (const id of set) st.deleted[id] = Date.now();

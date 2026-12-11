@@ -51,7 +51,7 @@ need the agents list in the layout, because it works out each agent's project.
   project*) opens a **Usage** tab: a line per project with its running total over the range, so each line
   only goes up. Metric: API-equivalent **Cost** (Anthropic list prices; a subscription doesn't pay these,
   but they weigh input, cache and output fairly), **Tokens** (cache reads included) or **Output** tokens;
-  range 7 / 30 / 90 days or All. The **Projects** button (top right) opens a dropdown: search, tick one or
+  range Today (by hour) / 7 / 30 / 90 days / All. The **Projects** button (top right) opens a dropdown: search, tick one or
   several projects to show only those (shown as chips under the header, × to unpick), hide a project
   (eye; hidden ones are listed at the bottom, click to show again), or delete a project's usage for good
   (trash, asks first). Delete only forgets the usage: the sessions' ids go in `usage.json`'s `deleted` and
