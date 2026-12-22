@@ -77,7 +77,8 @@
   (clone of `menu`, used for tab right-click) open the shipped `confirm` dialog, then `tab.close {confirmed:true}`.
   Pane close (pane header ×, ctrl-shift-x) asks only for a Claude pane (persistent-session dialog); a tab with Claude gets that dialog instead of `confirm`.
 - `editor-panel` mod (mine): pane mod `{file, line?}`, editable EditorState, Ctrl+S saves (keys.json `"mod:editor-panel"` → `editor-panel.save`),
-  writeTextFile with the loaded text as `expected` (refuses if changed on disk; Reload button). Opened by:
+  writeTextFile with the loaded text as `expected` (refuses if changed on disk; Reload button). Re-reads its file every second: disk changes
+  replace only the changed span + blue border pulse; with unsaved changes it keeps them and shows "Changed on disk". Opened by:
   Ctrl+click on a text-file path (`link.js`, in my-layout `link_handlers`; Herdr skips backslash and bare-name paths, so backslash C: paths never reach it), and project-tags (menu) "Open <file>" (3 most recent files) from
   the Claude transcript tail (Write/Edit file_path, C:\ paths in replies, bare names matched to a full path the session used
   or found in its cwd; `hc read` is unreliable for Claude's fullscreen

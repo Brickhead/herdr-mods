@@ -19,6 +19,9 @@ A small built-in editor with syntax colors and line numbers, for files your agen
 ## Using it
 
 - Header: file name, ● when unsaved, full path, **Reload** and **Save**.
+- **Follows the disk:** when an agent (or anything else) changes the open file, the editor updates within
+  about a second and its border pulses blue once. With unsaved changes yours are kept and the header
+  says "Changed on disk"; Reload takes the version on disk.
 - **Ctrl+S** saves. A save is refused (toast) if the file changed on disk since it was loaded:
   Reload, then save again.
 
